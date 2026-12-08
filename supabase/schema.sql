@@ -59,7 +59,7 @@ create table if not exists public.catering_expenses (
 );
 create index if not exists catering_expenses_spent_on_idx on public.catering_expenses(spent_on);
 
-create or replace function public.catering_touch_updated_at() returns trigger language plpgsql as $$
+create or replace function public.catering_touch_updated_at() returns trigger language plpgsql set search_path = '' as $$
 begin new.updated_at := now(); return new; end $$;
 drop trigger if exists catering_caterings_touch on public.caterings;
 create trigger catering_caterings_touch before update on public.caterings for each row execute function public.catering_touch_updated_at();

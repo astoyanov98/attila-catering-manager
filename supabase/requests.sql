@@ -111,3 +111,7 @@ begin
 end $$;
 revoke all on function public.catering_push_claim() from public, anon, authenticated;
 grant execute on function public.catering_push_claim() to service_role;
+
+-- Trigger functions are not meant to be called through the API.
+revoke all on function public.catering_notify_request() from public, anon, authenticated;
+revoke all on function public.catering_touch_updated_at() from public, anon, authenticated;
