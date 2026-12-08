@@ -2,9 +2,9 @@
 // Works with Postmark inbound webhooks, Resend inbound webhooks or a simple JSON {from, name, subject, text, messageId}.
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 import {timingSafeEqual} from 'node:crypto';
-import {parseRequest} from './parse.ts';
+import {isCateringRequest, parseRequest} from './parse.ts';
 
-type Mail = {from: string; name: string; subject: string; text: string; messageId: string};
+type Mail = {from: string; name: string; subject: string; text: string; messageId: string; headers: {Name?: string; Value?: string}[]};
 
 function normalise(body: Record<string, any>): Mail {
   const data = body.data ?? body; // Resend wraps the email in {type, data}
@@ -17,6 +17,7 @@ function normalise(body: Record<string, any>): Mail {
     subject: String(data.Subject ?? data.subject ?? '').trim(),
     text: String(data.TextBody ?? data.StrippedTextReply ?? data.text ?? data.html?.replace(/<[^>]+>/g, ' ') ?? '').trim(),
     messageId: String(data.MessageID ?? data.MessageId ?? data.message_id ?? data.messageId ?? data.email_id ?? '').trim(),
+    headers: Array.isArray(data.Headers) ? data.Headers : Array.isArray(data.headers) ? data.headers : [],
   };
 }
 
@@ -33,15 +34,18 @@ Deno.serve(async (request) => {
     if (expected.length < 24 || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return new Response(null, {status: 401});
     const mail = normalise(await request.json());
     if (!mail.from && !mail.text) return Response.json({ignored: true});
-    // Our own confirmation emails and automatic replies are not requests.
+    // Our own confirmation emails are skipped; automatic mail is kept under "Други писма" by the filter below.
     const own = (Deno.env.get('CATERING_EMAIL_FROM') || (cfg.data as Record<string, string>).catering_email_from || '').toLowerCase();
-    if ((own && own.includes(mail.from)) || /mailer-daemon|no-?reply|postmaster/.test(mail.from)) return Response.json({ignored: true});
+    if (own && own.includes(mail.from)) return Response.json({ignored: true});
     const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
     const parsed = parseRequest(mail.subject + '\n' + mail.text, today);
+    // Other mail is kept under "Други писма" so nothing is lost if the filter is wrong.
+    const isRequest = isCateringRequest(mail, today);
     const r = await db.from('catering_requests').upsert({
       source: 'email', client_name: (mail.name || mail.from).slice(0, 200), email: mail.from.slice(0, 254), phone: parsed.phone.slice(0, 50),
       event_date: parsed.date, event_time: parsed.time, guests: parsed.guests, subject: mail.subject.slice(0, 300), message: mail.text.slice(0, 10000),
       email_message_id: mail.messageId ? mail.messageId.slice(0, 500) : null,
+      status: isRequest ? 'new' : 'filtered',
     }, {onConflict: 'email_message_id', ignoreDuplicates: true});
     if (r.error) throw r.error;
     return Response.json({ok: true});

@@ -23,3 +23,14 @@ test('nothing found stays empty',()=>{
 test('+359 phone and hours without minutes',()=>{
   const p=parseRequest('Обадете се на +359 87 688 8129, започваме в 19 часа',today);assert.equal(p.phone,'+359 87 688 8129');assert.equal(p.time,'19:00');
 });
+const {isCateringRequest}=await import('../.test-build/parse.mjs');
+test('only catering requests become requests',()=>{
+  const m=(from,subject,text,headers=[])=>isCateringRequest({from,subject,text,headers},today);
+  assert.equal(m('ivan@gmail.com','Запитване','Здравейте, искаме кетъринг за 40 души'),true);
+  assert.equal(m('ivan@gmail.com','Здравейте','На 20.12 от 19:00 сме 30'),true);
+  assert.equal(m('reservations@elysium.example','Order','12.12'),true);
+  assert.equal(m('noreply@bank.bg','Извлечение','Вашето извлечение е готово'),false);
+  assert.equal(m('shop@store.bg','Промоции','Купете сега',[{Name:'List-Unsubscribe',Value:'<mailto:x>'}]),false);
+  assert.equal(m('billing@hosting.bg','Фактура 123','Фактура за декември'),false);
+  assert.equal(m('friend@gmail.com','Здрасти','Как си?'),false);
+});

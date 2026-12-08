@@ -50,3 +50,22 @@ export function parseRequest(text: string, today: string): Parsed {
   const pm = t.match(/(?:\+359|00359|0)[\s-]?(?:\d[\s-]?){8,9}/);
   return {date, time, guests: guests && guests > 0 && guests < 100000 ? guests : null, phone: pm ? pm[0].replace(/[\s-]+$/, '').trim() : ''};
 }
+
+/**
+ * Is this email a catering request? Newsletters, receipts, automatic and bulk mail are not.
+ * A request mentions catering/an event/an order, or names a date together with guests or a time.
+ * Mail from Елизиум and Ливингрум always counts.
+ */
+export function isCateringRequest(mail: {from: string; subject: string; text: string; headers?: {Name?: string; name?: string; Value?: string; value?: string}[]}, today: string): boolean {
+  const h = new Map((mail.headers ?? []).map((x) => [(x.Name ?? x.name ?? '').toLowerCase(), (x.Value ?? x.value ?? '').toLowerCase()]));
+  const all = (mail.subject + '\n' + mail.text).toLocaleLowerCase('bg');
+  const from = mail.from.toLowerCase();
+  if (/(елизиум|elizium|elysium|ливинг|living ?room)/.test(all + ' ' + from)) return true;
+  if (h.has('list-unsubscribe') || h.has('list-id') || /bulk|list|junk/.test(h.get('precedence') ?? '') || /auto-(generated|replied)/.test(h.get('auto-submitted') ?? '')) return false;
+  if (/(no-?reply|newsletter|news@|marketing|notifications?@|mailer-daemon|postmaster|billing|invoice|receipt)/.test(from)) return false;
+  if (/(фактура|invoice|receipt|разписка|бюлетин|newsletter|unsubscribe|отписване|промоция|abonament|абонамент)/.test(all)) return false;
+  const words = /(кетъринг|кетеринг|catering|хапки|блюда|меню|банкет|коктейл|събитие|празник|рожден ден|сватба|кръщене|фирмено|оферта|запитване|поръчка|резервация|гости|души|човека|персони|event|party|guests)/;
+  if (words.test(all)) return true;
+  const p = parseRequest(mail.subject + '\n' + mail.text, today);
+  return !!p.date && (!!p.guests || !!p.time);
+}

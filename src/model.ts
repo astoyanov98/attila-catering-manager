@@ -68,7 +68,7 @@ export type Request = {
   address: string;
   subject: string;
   message: string;
-  status: 'new' | 'confirmed' | 'declined';
+  status: 'new' | 'confirmed' | 'declined' | 'filtered';
   channel: Channel;
   catering_id: string | null;
   confirmation_sent_at: string | null;

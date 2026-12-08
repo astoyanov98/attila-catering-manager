@@ -132,3 +132,21 @@ end $$;
 revoke all on function public.catering_guess_channel() from public, anon, authenticated;
 drop trigger if exists catering_requests_channel on public.catering_requests;
 create trigger catering_requests_channel before insert on public.catering_requests for each row execute function public.catering_guess_channel();
+
+-- Mail that is not a catering request is kept as 'filtered' ("Други писма") and does not notify.
+alter table public.catering_requests drop constraint if exists catering_requests_status_check;
+alter table public.catering_requests add constraint catering_requests_status_check check (status in ('new', 'confirmed', 'declined', 'filtered'));
+create or replace function public.catering_notify_request() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status <> 'new' then return new; end if;
+  insert into public.catering_push_deliveries(subscription_id, kind, request_id, send_after)
+  select s.id, 'request', new.id, now()
+  from public.catering_push_subscriptions s join public.catering_admins a on a.user_id = s.user_id
+  where s.enabled;
+  return new;
+end $$;
+revoke all on function public.catering_notify_request() from public, anon, authenticated;
+drop trigger if exists catering_requests_notify_update on public.catering_requests;
+create trigger catering_requests_notify_update after update of status on public.catering_requests
+  for each row when (old.status = 'filtered' and new.status = 'new') execute function public.catering_notify_request();

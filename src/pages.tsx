@@ -51,31 +51,33 @@ export function Home({data, today, openCatering, confirmRequest, go}: Props) {
   </>;
 }
 
-function RequestRow({r, confirm, decline}: {r: Request; confirm: () => void; decline?: () => void}) {
+function RequestRow({r, confirm, decline, promote}: {r: Request; confirm: () => void; decline?: () => void; promote?: () => void}) {
   const [open, setOpen] = useState(false);
   const when = [r.channel && r.channel !== 'direct' ? channelLabels[r.channel] : '', r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : ''].filter(Boolean).join(' · ');
   return <div className="request">
     <button className="row" onClick={() => setOpen((v) => !v)}>
       <span className="req-icon"><Icon name={r.source === 'email' ? 'mail' : 'globe'} size={18}/></span>
       <span className="row-main"><strong>{r.client_name || r.email || 'Без име'}</strong><small>{when}</small></span>
-      <span className="row-side">{r.status === 'new' ? <span className="pill-state blue">Нова</span> : r.status === 'confirmed' ? <span className="pill-state green">Потвърдена</span> : <span className="pill-state gray">Отказана</span>}<small>{new Date(r.created_at).toLocaleDateString('bg-BG', {day: 'numeric', month: 'short'})}</small></span>
+      <span className="row-side">{r.status === 'new' ? <span className="pill-state blue">Нова</span> : r.status === 'confirmed' ? <span className="pill-state green">Потвърдена</span> : r.status === 'filtered' ? <span className="pill-state gray">Писмо</span> : <span className="pill-state gray">Отказана</span>}<small>{new Date(r.created_at).toLocaleDateString('bg-BG', {day: 'numeric', month: 'short'})}</small></span>
     </button>
     {open && <div className="request-body">
       {r.subject && <strong>{r.subject}</strong>}
       {r.message && <p className="pre">{r.message}</p>}
       <p className="muted">{[r.email, r.phone].filter(Boolean).join(' · ')}</p>
     </div>}
+    {r.status === 'filtered' && promote && <div className="request-actions"><button className="outline" onClick={promote}>Това е заявка</button></div>}
     {r.status === 'new' && <div className="request-actions"><button className="primary" onClick={confirm}>Потвърди</button>{decline && <button className="outline" onClick={decline}>Откажи</button>}{r.phone && <a className="link" href={'tel:' + r.phone.replace(/\s/g, '')}>Обади се</a>}</div>}
   </div>;
 }
 
 export function RequestsPage({data, confirmRequest}: Props) {
-  const [tab, setTab] = useState<'new' | 'done'>('new');
-  const list = data.requests.filter((r) => (tab === 'new' ? r.status === 'new' : r.status !== 'new'));
+  const [tab, setTab] = useState<'new' | 'done' | 'other'>('new');
+  const list = data.requests.filter((r) => (tab === 'new' ? r.status === 'new' : tab === 'other' ? r.status === 'filtered' : r.status === 'confirmed' || r.status === 'declined'));
+  const others = data.requests.filter((r) => r.status === 'filtered').length;
   return <section className="panel">
-    <div className="toolbar"><div className="tabs"><button className={tab === 'new' ? 'active' : ''} onClick={() => setTab('new')}>Нови</button><button className={tab === 'done' ? 'active' : ''} onClick={() => setTab('done')}>Обработени</button></div></div>
-    <p className="muted small">Заявките идват от формата на сайта и от имейлите. „Потвърди“ отваря кетъринга с попълнените данни; след записа клиентът получава имейл с потвърждение.</p>
-    {list.length ? list.map((r) => <RequestRow key={r.id} r={r} confirm={() => confirmRequest(r)} decline={() => { if (confirm('Да откажа ли заявката?')) void data.setRequestStatus(r.id, 'declined'); }}/>) : <Empty>{tab === 'new' ? 'Няма нови заявки.' : 'Няма обработени заявки.'}</Empty>}
+    <div className="toolbar"><div className="tabs"><button className={tab === 'new' ? 'active' : ''} onClick={() => setTab('new')}>Нови</button><button className={tab === 'done' ? 'active' : ''} onClick={() => setTab('done')}>Обработени</button><button className={tab === 'other' ? 'active' : ''} onClick={() => setTab('other')}>Други писма{others ? ' · ' + others : ''}</button></div></div>
+    <p className="muted small">{tab === 'other' ? 'Писма до office@, които не приличат на запитване за кетъринг (фактури, бюлетини, автоматични писма). Ако някое е заявка, натисни „Това е заявка“.' : 'Заявките идват от формата на сайта и от имейлите. „Потвърди“ отваря кетъринга с попълнените данни; след записа клиентът получава имейл с потвърждение.'}</p>
+    {list.length ? list.map((r) => <RequestRow key={r.id} r={r} confirm={() => confirmRequest(r)} decline={() => { if (confirm('Да откажа ли заявката?')) void data.setRequestStatus(r.id, 'declined'); }} promote={r.status === 'filtered' ? () => void data.setRequestStatus(r.id, 'new') : undefined}/>) : <Empty>{tab === 'new' ? 'Няма нови заявки.' : tab === 'other' ? 'Няма други писма.' : 'Няма обработени заявки.'}</Empty>}
   </section>;
 }
 
