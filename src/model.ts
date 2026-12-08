@@ -1,6 +1,14 @@
 export type Status = 'planned' | 'done' | 'cancelled';
 
-export type Item = {name: string; quantity: number; price: number | null};
+/** A line of the catering. Quantity is in pieces; price is per piece. Menu items keep their product id and category. */
+export type Item = {name: string; quantity: number; price: number | null; product_id?: string; category?: string};
+/** Menu product; prices on the site are per pack (e.g. 30 бр. за 39 €). */
+export type Product = {id: string; category: string; name: string; pack_size: number; pack_price: number; sort: number; active: boolean; updated_at: string};
+export const pieceRaw = (p: Pick<Product, 'pack_size' | 'pack_price'>) => p.pack_price / p.pack_size;
+export const piecePrice = (p: Pick<Product, 'pack_size' | 'pack_price'>) => Math.round(pieceRaw(p) * 10000) / 10000;
+/** "Премиум солени хапки" → "Солени хапки" etc. for the category chips. */
+export const shortCategory = (c: string) => c.replace(/^Премиум\s+/i, '').replace(/^Бургери, кроасани, тортиля, чабати и баница$/, 'Бургери и кроасани').replace(/^Вегетариански и вегански предложения$/, 'Вегетариански').replace(/^Семейни пици.*$/, 'Пици').replace(/^Кетъринг на плата$/, 'Плата').replace(/^ОФЕРТА ПОСУДА$/i, 'Посуда').replace(/^./, (ch) => ch.toLocaleUpperCase('bg'));
+
 export type PaymentMethod = '' | 'cash' | 'bank' | 'card';
 export type Channel = 'direct' | 'elizium' | 'livingroom';
 export const channelLabels: Record<Channel, string> = {direct: 'Директен клиент', elizium: 'Елизиум', livingroom: 'Ливингрум'};
@@ -43,7 +51,7 @@ export function cateringCosts(c: Pick<Catering, 'total_price' | 'product_rate' |
   return {products, commission, extra, total: money(products + commission + extra)};
 }
 
-export const itemsTotal = (items: Item[]) => money(items.reduce((s, i) => s + (i.price ?? 0) * i.quantity, 0));
+export const itemsTotal = (items: Pick<Item, 'price' | 'quantity'>[]) => money(items.reduce((s, i) => s + money((i.price ?? 0) * i.quantity), 0));
 export const timeRange = (c: Pick<Catering, 'event_time' | 'event_time_to'>) =>
   c.event_time ? c.event_time.slice(0, 5) + (c.event_time_to ? '–' + c.event_time_to.slice(0, 5) : '') : '';
 
@@ -73,7 +81,21 @@ export type Request = {
   catering_id: string | null;
   confirmation_sent_at: string | null;
   created_at: string;
+  items?: Item[];
+  total_price?: number | null;
+  payment_method?: string;
+  notes?: string;
+  order_code?: string;
 };
+
+/** "Банков превод (след издаване на фактура)" → bank etc. */
+export function paymentFromText(t: string | undefined): PaymentMethod {
+  const s = (t ?? '').toLowerCase();
+  if (/(банк|превод|bank|transfer|фактур|invoice)/.test(s)) return 'bank';
+  if (/(карт|card|pos)/.test(s)) return 'card';
+  if (/(брой|cash|в брой)/.test(s)) return 'cash';
+  return '';
+}
 
 export type Tone = 'blue' | 'red' | 'orange' | 'green' | 'gray';
 
@@ -169,14 +191,18 @@ export function monthGrid(year: number, month: number): string[] {
 }
 
 /** Form values → validated row. Throws a Bulgarian message on invalid input. */
-export function cateringFromForm(f: Record<string, string>, rawItems: {name: string; quantity: string; price: string}[] = []): Omit<Catering, 'id'> {
+export type RawItem = {name: string; quantity: string; price: string; product_id?: string; category?: string; step?: number};
+export function cateringFromForm(f: Record<string, string>, rawItems: RawItem[] = []): Omit<Catering, 'id'> {
   const items: Item[] = [];
   for (const r of rawItems) {
     if (!r.name.trim()) continue;
     const quantity = r.quantity.trim() === '' ? 1 : Number(r.quantity.replace(',', '.'));
     const price = r.price.trim() === '' ? null : Number(r.price.replace(',', '.'));
-    if (!Number.isFinite(quantity) || quantity <= 0 || (price !== null && (!Number.isFinite(price) || price < 0))) throw Error('Проверете количеството и цената на „' + r.name.trim() + '“.');
-    items.push({name: r.name.trim(), quantity, price: price === null ? null : money(price)});
+    if (!Number.isFinite(quantity) || quantity < 0 || (price !== null && (!Number.isFinite(price) || price < 0))) throw Error('Проверете количеството и цената на „' + r.name.trim() + '“.');
+    if (quantity === 0) continue;
+    const it: Item = {name: r.name.trim(), quantity, price: price === null ? null : Math.round(price * 10000) / 10000};
+    if (r.product_id) { it.product_id = r.product_id; it.category = r.category; }
+    items.push(it);
   }
   const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
   const name = f.client_name.trim();

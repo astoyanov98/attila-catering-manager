@@ -2,7 +2,7 @@
 // Works with Postmark inbound webhooks, Resend inbound webhooks or a simple JSON {from, name, subject, text, messageId}.
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 import {timingSafeEqual} from 'node:crypto';
-import {isCateringRequest, parseRequest} from './parse.ts';
+import {findItems, isCateringRequest, parseOrder, parseRequest, priceItems, type Product} from './parse.ts';
 
 type Mail = {from: string; name: string; subject: string; text: string; messageId: string; headers: {Name?: string; Value?: string}[]};
 
@@ -39,11 +39,22 @@ Deno.serve(async (request) => {
     if (own && own.includes(mail.from)) return Response.json({ignored: true});
     const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
     const parsed = parseRequest(mail.subject + '\n' + mail.text, today);
+    // Venue order emails (Elysium Garden / Living Room) carry the client, the items and the price.
+    const order = parseOrder(mail.subject + '\n' + mail.text);
     // Other mail is kept under "Други писма" so nothing is lost if the filter is wrong.
     const isRequest = isCateringRequest(mail, today);
+    let items = order.items;
+    if (isRequest) {
+      const pr = await db.from('catering_products').select('id, category, name, pack_size, pack_price').eq('active', true);
+      const products = ((pr.data ?? []) as Product[]).map((p) => ({...p, pack_size: Number(p.pack_size), pack_price: Number(p.pack_price)}));
+      items = items.length ? priceItems(items, products) : findItems(mail.text, products);
+    }
+    const itemsSum = Math.round(items.reduce((s, i) => s + (i.price ?? 0) * i.quantity, 0) * 100) / 100;
     const r = await db.from('catering_requests').upsert({
-      source: 'email', client_name: (mail.name || mail.from).slice(0, 200), email: mail.from.slice(0, 254), phone: parsed.phone.slice(0, 50),
-      event_date: parsed.date, event_time: parsed.time, guests: parsed.guests, subject: mail.subject.slice(0, 300), message: mail.text.slice(0, 10000),
+      source: 'email', client_name: (order.name || mail.name || mail.from).slice(0, 200), email: (order.email || mail.from).slice(0, 254),
+      phone: (order.phone || parsed.phone).slice(0, 50), address: order.venue.slice(0, 300),
+      event_date: order.date ?? parsed.date, event_time: order.time ?? parsed.time, guests: parsed.guests, subject: mail.subject.slice(0, 300), message: mail.text.slice(0, 10000),
+      items: items.slice(0, 100), total_price: order.total ?? (itemsSum > 0 ? itemsSum : null), payment_method: order.payment.slice(0, 200), notes: order.notes.slice(0, 2000), order_code: order.code,
       email_message_id: mail.messageId ? mail.messageId.slice(0, 500) : null,
       status: isRequest ? 'new' : 'filtered',
     }, {onConflict: 'email_message_id', ignoreDuplicates: true});

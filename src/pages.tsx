@@ -2,10 +2,11 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Data} from './data';
 import type {Page} from './App';
 import {
-  bgDate, cateringCosts, cateringFromForm, channelLabels, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
+  bgDate, cateringCosts, paymentFromText, shortCategory, piecePrice, cateringFromForm, channelLabels, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
   type Catering, type Expense, type Request,
 } from './model';
 import {PushSettings} from './push';
+import {ItemList, ItemsEditor, rawFromItems, rawTotal} from './items';
 import {Icon} from './icons';
 
 type Props = {data: Data; today: string; openCatering: (c: Catering | null, date?: string) => void; confirmRequest: (r: Request) => void; go: (p: Page) => void};
@@ -53,7 +54,8 @@ export function Home({data, today, openCatering, confirmRequest, go}: Props) {
 
 function RequestRow({r, confirm, decline, promote}: {r: Request; confirm: () => void; decline?: () => void; promote?: () => void}) {
   const [open, setOpen] = useState(false);
-  const when = [r.channel && r.channel !== 'direct' ? channelLabels[r.channel] : '', r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : ''].filter(Boolean).join(' · ');
+  const when = [r.channel && r.channel !== 'direct' ? channelLabels[r.channel] : '', r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : '', r.total_price ? eur(r.total_price) : ''].filter(Boolean).join(' · ');
+  const items = r.items ?? [];
   return <div className="request">
     <button className="row" onClick={() => setOpen((v) => !v)}>
       <span className="req-icon"><Icon name={r.source === 'email' ? 'mail' : 'globe'} size={18}/></span>
@@ -61,8 +63,14 @@ function RequestRow({r, confirm, decline, promote}: {r: Request; confirm: () => 
       <span className="row-side">{r.status === 'new' ? <span className="pill-state blue">Нова</span> : r.status === 'confirmed' ? <span className="pill-state green">Потвърдена</span> : r.status === 'filtered' ? <span className="pill-state gray">Писмо</span> : <span className="pill-state gray">Отказана</span>}<small>{new Date(r.created_at).toLocaleDateString('bg-BG', {day: 'numeric', month: 'short'})}</small></span>
     </button>
     {open && <div className="request-body">
-      {r.subject && <strong>{r.subject}</strong>}
-      {r.message && <p className="pre">{r.message}</p>}
+      {items.length > 0 ? <>
+        <ItemList items={items} total={r.total_price}/>
+        <p className="muted small">{[r.order_code, r.address, r.payment_method, r.notes && 'Бележки: ' + r.notes].filter(Boolean).join(' · ')}</p>
+        <details className="raw-mail"><summary>Цялото писмо</summary>{r.subject && <strong>{r.subject}</strong>}<p className="pre">{r.message}</p></details>
+      </> : <>
+        {r.subject && <strong>{r.subject}</strong>}
+        {r.message && <p className="pre">{r.message}</p>}
+      </>}
       <p className="muted">{[r.email, r.phone].filter(Boolean).join(' · ')}</p>
     </div>}
     {r.status === 'filtered' && promote && <div className="request-actions"><button className="outline" onClick={promote}>Това е заявка</button></div>}
@@ -205,13 +213,12 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   const s = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
   const [f, setF] = useState<Record<string, string>>({
     client_name: c?.client_name ?? rq?.client_name ?? '', client_phone: c?.client_phone ?? rq?.phone ?? '', event_date: c?.event_date ?? rq?.event_date ?? date ?? today, event_time: c?.event_time?.slice(0, 5) ?? rq?.event_time?.slice(0, 5) ?? '',
-    address: c?.address ?? rq?.address ?? '', guests: s(c?.guests ?? rq?.guests), price_per_guest: s(c?.price_per_guest), total_price: c ? String(c.total_price) : '', deposit: c ? String(c.deposit) : '',
-    deposit_paid_on: c?.deposit_paid_on ?? '', balance_paid_on: c?.balance_paid_on ?? '', cost: c ? String(c.cost) : '', menu: c?.menu ?? '', notes: c?.notes ?? (rq ? [rq.email && 'Имейл: ' + rq.email, rq.message].filter(Boolean).join('\n') : ''), status: c?.status ?? 'planned',
-    event_time_to: c?.event_time_to?.slice(0, 5) ?? '', payment_method: c?.payment_method ?? '',
+    address: c?.address ?? rq?.address ?? '', guests: s(c?.guests ?? rq?.guests), price_per_guest: s(c?.price_per_guest), total_price: c ? (c.items.length && c.total_price === itemsTotal(c.items) ? '' : String(c.total_price)) : rq?.total_price && Math.abs(rq.total_price - itemsTotal(rq.items ?? [])) > 0.005 ? String(rq.total_price) : '', deposit: c ? String(c.deposit) : '',
+    deposit_paid_on: c?.deposit_paid_on ?? '', balance_paid_on: c?.balance_paid_on ?? '', cost: c ? String(c.cost) : '', menu: c?.menu ?? '', notes: c?.notes ?? (rq ? [rq.order_code && 'Поръчка ' + rq.order_code, rq.notes, rq.payment_method && 'Плащане: ' + rq.payment_method, rq.email && 'Имейл: ' + rq.email, !(rq.items ?? []).length && rq.message].filter(Boolean).join('\n') : ''), status: c?.status ?? 'planned',
+    event_time_to: c?.event_time_to?.slice(0, 5) ?? '', payment_method: c?.payment_method ?? paymentFromText(rq?.payment_method),
     channel: c?.channel ?? rq?.channel ?? 'direct',
   });
-  const [items, setItems] = useState(() => (c?.items ?? []).map((i) => ({name: i.name, quantity: String(i.quantity), price: i.price === null ? '' : String(i.price)})));
-  const setItem = (i: number, k: 'name' | 'quantity' | 'price', v: string) => setItems(items.map((it, j) => (j === i ? {...it, [k]: v} : it)));
+  const [items, setItems] = useState(() => rawFromItems(c?.items ?? rq?.items, data.products));
   const [edit, setEdit] = useState(!c), [error, setError] = useState(''), [busy, setBusy] = useState(false);
   const set = (k: string) => (e: {target: {value: string}}) => setF({...f, [k]: e.target.value});
   const save = async (next: Record<string, string>) => {
@@ -223,7 +230,7 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
     }
     catch (err) { setError((err as Error).message); setBusy(false); }
   };
-  const itemSum = itemsTotal(items.filter((i) => i.name.trim()).map((i) => ({name: i.name, quantity: Number(i.quantity.replace(',', '.')) || 1, price: i.price ? Number(i.price.replace(',', '.')) || 0 : null})));
+  const itemSum = rawTotal(items);
   const auto = f.guests && f.price_per_guest ? Number(f.guests) * Number(f.price_per_guest.replace(',', '.')) : itemSum > 0 ? itemSum : null;
 
   if (c && !edit) {
@@ -258,7 +265,7 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
         <div className="money-row total"><span>Печалба</span><strong className={profit < 0 ? 'neg' : 'pos'}>{eur(profit)}</strong></div>
       </section>
 
-      {c.items.length > 0 && <div className="block"><h3>Съдържание</h3><ul className="items">{c.items.map((i, k) => <li key={k}><span>{i.name}</span><span className="muted">{i.quantity}{i.price !== null ? ' × ' + eur(i.price) : ''}</span></li>)}</ul></div>}
+      {c.items.length > 0 && <div className="block"><h3>Артикули</h3><ItemList items={c.items}/></div>}
       {c.menu && <div className="block"><h3>Меню</h3><p className="pre">{c.menu}</p></div>}
       {c.notes && <div className="block"><h3>Бележки</h3><p className="pre">{c.notes}</p></div>}
       {error && <p className="alert" role="alert">{error}</p>}
@@ -283,23 +290,14 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
       <label className="field">Клиент<input required value={f.client_name} onChange={set('client_name')} placeholder="Име или фирма"/></label>
       <label className="field">Телефон<input type="tel" value={f.client_phone} onChange={set('client_phone')}/></label>
       <div className="form-row"><label className="field">Дата<input required type="date" value={f.event_date} onChange={set('event_date')}/></label><div className="field">Час<div className="time-range"><input type="time" aria-label="От" value={f.event_time} onChange={set('event_time')}/><span>–</span><input type="time" aria-label="До" value={f.event_time_to} onChange={set('event_time_to')}/></div></div></div>
-      <label className="field">Адрес на събитието<input value={f.address} onChange={set('address')}/></label>
+      <label className="field">Адрес / зала<input value={f.address} onChange={set('address')}/></label>
+      <ItemsEditor products={data.products} items={items} setItems={setItems}/>
       <div className="form-row"><label className="field">Брой гости<input inputMode="numeric" value={f.guests} onChange={set('guests')}/></label><label className="field">Цена на човек (€)<input inputMode="decimal" value={f.price_per_guest} onChange={set('price_per_guest')}/></label></div>
-      <label className="field">Обща цена (€)<input inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder={auto !== null && Number.isFinite(auto) ? 'Автоматично: ' + auto.toFixed(2) : ''}/></label>
+      <label className="field">Обща цена (€){auto !== null && Number.isFinite(auto) && !f.total_price && <small className="auto-note">изчислява се сама</small>}<input inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder={auto !== null && Number.isFinite(auto) ? auto.toFixed(2) + ' (автоматично)' : ''}/></label>
       {(() => { const price = Number((f.total_price || (auto ?? 0)).toString().replace(',', '.')) || 0; if (!price) return null; const products = price * 0.33, commission = f.channel === 'direct' ? 0 : price * 0.17; return <p className="cost-preview">Автоматично: продукти 33% = {eur(products)}{commission ? ` · комисионна 17% = ${eur(commission)}` : ''} · остава {eur(price - products - commission)}</p>; })()}
       <div className="form-row"><label className="field">Капаро (€)<input inputMode="decimal" value={f.deposit} onChange={set('deposit')}/></label><label className="field">Капаро платено на<input type="date" value={f.deposit_paid_on} onChange={set('deposit_paid_on')}/></label></div>
       <div className="form-row"><label className="field">Други разходи (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Персонал, транспорт…"/></label><label className="field">Платено изцяло на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
-      <fieldset className="items-edit"><legend>Какво съдържа кетърингът</legend>
-        {items.map((it, i) => <div className="item-row" key={i}>
-          <input aria-label="Позиция" placeholder="Напр. мини сандвичи" value={it.name} onChange={(e) => setItem(i, 'name', e.target.value)}/>
-          <input aria-label="Брой" inputMode="decimal" placeholder="Бр." value={it.quantity} onChange={(e) => setItem(i, 'quantity', e.target.value)}/>
-          <input aria-label="Цена за брой" inputMode="decimal" placeholder="€/бр." value={it.price} onChange={(e) => setItem(i, 'price', e.target.value)}/>
-          <button type="button" className="iconbtn ghost" aria-label="Премахни" onClick={() => setItems(items.filter((_, j) => j !== i))}><Icon name="close" size={16}/></button>
-        </div>)}
-        <button type="button" className="link" onClick={() => setItems([...items, {name: '', quantity: '', price: ''}])}>+ Добави позиция</button>
-        {itemSum > 0 && <small className="muted">Сума на позициите: {eur(itemSum)}</small>}
-      </fieldset>
-      <label className="field">Меню / описание<textarea rows={3} value={f.menu} onChange={set('menu')}/></label>
+      <label className="field">Описание (по избор)<textarea rows={2} value={f.menu} onChange={set('menu')}/></label>
       <label className="field">Начин на плащане<select value={f.payment_method} onChange={set('payment_method')}><option value="">—</option><option value="bank">По банка</option><option value="cash">В брой</option><option value="card">С карта</option></select></label>
       <label className="field">Бележки<textarea rows={2} value={f.notes} onChange={set('notes')}/></label>
       {c && <label className="field">Състояние<select value={f.status} onChange={set('status')}><option value="planned">Планиран</option><option value="done">Изпълнен</option><option value="cancelled">Отказан</option></select></label>}
@@ -309,8 +307,30 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   </Dialog>;
 }
 
-export function SettingsPage({userId}: {userId: string}) {
+function PricesPanel({data}: {data: Data}) {
+  const [busy, setBusy] = useState(false), [msg, setMsg] = useState(''), [err, setErr] = useState('');
+  const active = data.products.filter((p) => p.active);
+  const last = active.reduce((m, p) => (p.updated_at > m ? p.updated_at : m), '');
+  const cats = [...new Set(active.map((p) => p.category))];
+  const run = async () => {
+    setBusy(true); setMsg(''); setErr('');
+    try { setMsg(await data.refreshPrices()); } catch (e) { setErr((e as Error).message); }
+    setBusy(false);
+  };
+  return <section className="panel"><h2>Ценоразпис</h2>
+    <p className="muted">{active.length} артикула от менюто на сайта{last ? ', обновени на ' + new Date(last).toLocaleDateString('bg-BG', {day: 'numeric', month: 'long'}) : ''}. Цените в новите кетъринги и в заявките от имейл се смятат оттук.</p>
+    <button className="primary" disabled={busy} onClick={run}>{busy ? 'Обновяване…' : 'Обнови цени от сайта'}</button>
+    {msg && <p className="ok-text">{msg}</p>}
+    {err && <p className="alert" role="alert">{err}</p>}
+    <details className="price-list"><summary>Виж цените</summary>
+      {cats.map((c) => <div key={c}><h3>{shortCategory(c)}</h3><ul>{active.filter((p) => p.category === c).map((p) => <li key={p.id}><span>{p.name}</span><span className="pl-price"><strong>{eur(p.pack_price)}</strong>{p.pack_size > 1 && <small>{p.pack_size} бр. · {eur(piecePrice(p))}/бр.</small>}</span></li>)}</ul></div>)}
+    </details>
+  </section>;
+}
+
+export function SettingsPage({userId, data}: {userId: string; data: Data}) {
   return <>
+    <PricesPanel data={data}/>
     <section className="panel"><h2>Известия на телефона</h2><PushSettings userId={userId}/></section>
     <section className="panel"><h2>Инсталиране на телефона</h2>
       <p className="muted">iPhone: отворете сайта в Safari → бутон „Сподели“ → „Добави към началния екран“. След това отворете приложението от иконата и включете известията.</p>

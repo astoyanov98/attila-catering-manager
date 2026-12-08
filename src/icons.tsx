@@ -1,5 +1,7 @@
 /** Minimal line icons (24px grid, 1.8 stroke) so the app needs no icon package. */
 const paths: Record<string, string> = {
+  search: 'M11 4a7 7 0 1 0 0 14a7 7 0 1 0 0-14zM20 20l-4-4',
+  tag: 'M3 12V4h8l10 10-8 8zM7.5 7.5h.01',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   calendar: 'M4 6h16v14H4zM4 10h16M9 3v4M15 3v4',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',

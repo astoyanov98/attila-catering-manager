@@ -16,7 +16,7 @@
 
 ## Как е настроено
 
-- **База:** Supabase проектът на Cleaning Ideas (`pxvkhgmqhiuvqzalraog`). Всички обекти на кетъринга са с представка `catering_` и не пипат Cleaning Ideas. Схемата е в `supabase/schema.sql`, `push.sql`, `requests.sql`, `vault.sql`.
+- **База:** Supabase проектът на Cleaning Ideas (`pxvkhgmqhiuvqzalraog`). Всички обекти на кетъринга са с представка `catering_` и не пипат Cleaning Ideas. Схемата е в `supabase/schema.sql`, `push.sql`, `requests.sql`, `vault.sql`, `products.sql` (ценоразпис).
 - **Админ:** a.stoyanov98@abv.bg (таблица `catering_admins`), същият вход като в Cleaning Ideas.
 - **Тайни ключове:** в Supabase Vault (`catering_*`), не в Git и не във Vercel.
 - **Функции:** `catering-reminders` (пуска се на 5 мин. от pg_cron), `inbound-email`, `confirm-request`.
@@ -39,3 +39,10 @@ npm test                     # тестове на сметките и стат�
 ```
 
 `supabase/` съдържа SQL схемата, известията и Edge функцията. Достъпът до таблиците е защитен с RLS: само потребител от `public.catering_admins` може да чете и пише.
+
+## Ценоразпис и артикули
+
+- Артикулите и цените са в `catering_products` (категория, име, брой в пакет, цена за пакет). Взети са от менюто на сайта (`catering-attila/data/menu.ts`).
+- **Настройки → „Обнови цени от сайта“** чете `https://www.attila-catering.com/api/menu`: нови артикули се добавят, променените цени се обновяват, махнатите се скриват. Записаните кетъринги пазят цените си.
+- В нов кетъринг артикулите се избират по категория; „+“ добавя цял пакет, бройката се променя със стрелките или на ръка, сумата се смята веднага и става цена на кетъринга, ако не е въведена друга.
+- Поръчките от Elysium Garden / Living Room (CAT-…) се четат автоматично: клиент, телефон, имейл, зала, дата, час, артикули (и на английски), обща цена, плащане, бележки. Артикулите се свързват с менюто; цената е тази от поръчката.

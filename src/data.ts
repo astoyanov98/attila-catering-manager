@@ -1,6 +1,9 @@
 import {useCallback, useEffect, useState} from 'react';
 import {supabase} from './supabase';
-import type {Catering, Expense, Request} from './model';
+import type {Catering, Expense, Product, Request} from './model';
+
+/** The website's price list (catering-attila → app/api/menu). */
+export const MENU_URL = 'https://www.attila-catering.com/api/menu';
 
 const numeric = <T extends Record<string, unknown>>(row: T, keys: (keyof T)[]) => {
   const out = {...row};
@@ -12,19 +15,22 @@ export function useData(enabled: boolean) {
   const [caterings, setCaterings] = useState<Catering[]>([]);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const reload = useCallback(async () => {
     if (!supabase || !enabled) return;
     setError('');
-    const [c, e, r] = await Promise.all([
+    const [c, e, r, p] = await Promise.all([
       supabase.from('caterings').select('*').order('event_date'),
       supabase.from('catering_expenses').select('*').order('spent_on', {ascending: false}),
       supabase.from('catering_requests').select('*').order('created_at', {ascending: false}).limit(300),
+      supabase.from('catering_products').select('*').order('sort'),
     ]);
+    if (!p.error) setProducts((p.data as Product[]).map((x) => numeric(x, ['pack_size', 'pack_price', 'sort'])));
     // Requests are optional: the table exists only after requests.sql.
-    if (!r.error) setRequests(r.data as Request[]);
+    if (!r.error) setRequests((r.data as Request[]).map((x) => numeric(x, ['guests', 'total_price'])));
     if (c.error || e.error) setError('Данните не се заредиха. Проверете връзката и опитайте отново.');
     else {
       setCaterings((c.data as Catering[]).map((r) => numeric(r, ['guests', 'price_per_guest', 'total_price', 'deposit', 'cost', 'product_rate', 'commission_rate'])));
@@ -86,6 +92,34 @@ export function useData(enabled: boolean) {
     if (r.error) throw Error('Разходът не е изтрит.');
     await reload();
   }
-  return {caterings, expenses, requests, confirmRequest, setRequestStatus, loading, error, reload, saveCatering, deleteCatering, saveExpense, deleteExpense};
+  /** Pulls the current prices from the website. New products are added, changed prices updated, removed ones hidden. Saved caterings keep their prices. */
+  async function refreshPrices(): Promise<string> {
+    let menu: {sections: {title: string; items: {name: string; quantity: string; priceEur: string}[]}[]};
+    try {
+      const res = await fetch(MENU_URL, {cache: 'no-store'});
+      if (!res.ok) throw Error();
+      menu = await res.json();
+    } catch { throw Error('Цените от сайта не се заредиха. Опитайте отново след малко.'); }
+    const rows = menu.sections.flatMap((sec, si) => sec.items.map((it, ii) => ({
+      category: sec.title.trim(), name: it.name.trim(), pack_size: Math.max(1, parseInt(it.quantity, 10) || 1),
+      pack_price: Number(String(it.priceEur).replace(',', '.')), sort: si * 100 + ii, active: true, updated_at: new Date().toISOString(),
+    }))).filter((x) => x.name && Number.isFinite(x.pack_price) && x.pack_price >= 0);
+    if (rows.length < 5) throw Error('Сайтът върна празен ценоразпис. Нищо не е променено.');
+    const key = (x: {category: string; name: string}) => x.category + '\u0000' + x.name;
+    const before = new Map(products.map((x) => [key(x), x]));
+    const changed = rows.filter((x) => { const o = before.get(key(x)); return !o || o.pack_price !== x.pack_price || o.pack_size !== x.pack_size || !o.active; });
+    const keep = new Set(rows.map(key));
+    const gone = products.filter((x) => x.active && !keep.has(key(x)));
+    if (changed.length) {
+      const u = await supabase!.from('catering_products').upsert(changed, {onConflict: 'category,name'});
+      if (u.error) throw Error('Цените не са записани. ' + u.error.message);
+    }
+    for (const g of gone) await supabase!.from('catering_products').update({active: false}).eq('id', g.id);
+    await reload();
+    if (!changed.length && !gone.length) return 'Цените са актуални — няма промени.';
+    const added = changed.filter((x) => !before.has(key(x))).length;
+    return [changed.length - added && `обновени ${changed.length - added}`, added && `нови ${added}`, gone.length && `скрити ${gone.length}`].filter(Boolean).join(', ').replace(/^./, (ch) => ch.toUpperCase()) + '.';
+  }
+  return {caterings, expenses, requests, products, refreshPrices, confirmRequest, setRequestStatus, loading, error, reload, saveCatering, deleteCatering, saveExpense, deleteExpense};
 }
 export type Data = ReturnType<typeof useData>;

@@ -74,7 +74,7 @@ function Shell({session}: {session: Session}) {
           {page === 'caterings' && <CateringsPage {...props}/>}
           {page === 'expenses' && <ExpensesPage {...props}/>}
           {page === 'finance' && <FinancePage {...props}/>}
-          {page === 'settings' && <SettingsPage userId={session.user.id}/>}
+          {page === 'settings' && <SettingsPage userId={session.user.id} data={data}/>}
         </>}
       </main>
       <nav className="bottom-nav">{nav.filter(([k]) => ['home', 'calendar', 'requests', 'caterings'].includes(k)).map(([k, label, icon]) => <button key={k} className={page === k ? 'active' : ''} onClick={() => go(k)}><span className="nav-icon"><Icon name={icon} size={22}/>{k === 'requests' && fresh > 0 && <span className="nav-badge">{fresh}</span>}</span>{label}</button>)}<button onClick={() => setMenu(true)}><Icon name="more" size={22}/>Още</button></nav>
