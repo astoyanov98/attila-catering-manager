@@ -25,14 +25,25 @@ function allowed(endpoint: string) {
   } catch { return false; }
 }
 
+/** Secrets from Supabase Vault (public.catering_function_config); environment variables override. */
+async function config(db: ReturnType<typeof createClient>): Promise<Record<string, string>> {
+  const r = await db.rpc('catering_function_config');
+  if (r.error) throw Error('config');
+  const c = {...(r.data as Record<string, string>)};
+  const env: Record<string, string> = {catering_push_cron_secret: 'CATERING_PUSH_CRON_SECRET', catering_vapid_subject: 'CATERING_PUSH_VAPID_SUBJECT', catering_vapid_public: 'CATERING_PUSH_VAPID_PUBLIC_KEY', catering_vapid_private: 'CATERING_PUSH_VAPID_PRIVATE_KEY'};
+  for (const [k, e] of Object.entries(env)) { const v = Deno.env.get(e); if (v) c[k] = v; }
+  return c;
+}
+
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response(null, {status: 405});
-  const expected = new TextEncoder().encode(Deno.env.get('CATERING_PUSH_CRON_SECRET') ?? '');
-  const provided = new TextEncoder().encode(request.headers.get('x-push-cron-secret') ?? '');
-  if (expected.length < 32 || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return new Response(null, {status: 401});
   try {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false, autoRefreshToken: false}});
-    webpush.setVapidDetails(Deno.env.get('CATERING_PUSH_VAPID_SUBJECT')!, Deno.env.get('CATERING_PUSH_VAPID_PUBLIC_KEY')!, Deno.env.get('CATERING_PUSH_VAPID_PRIVATE_KEY')!);
+    const cfg = await config(db);
+    const expected = new TextEncoder().encode(cfg.catering_push_cron_secret ?? '');
+    const provided = new TextEncoder().encode(request.headers.get('x-push-cron-secret') ?? '');
+    if (expected.length < 32 || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return new Response(null, {status: 401});
+    webpush.setVapidDetails(cfg.catering_vapid_subject, cfg.catering_vapid_public, cfg.catering_vapid_private);
     const call = async (name: string, args?: Record<string, unknown>) => { const r = await db.rpc(name, args); if (r.error) throw Error(name); return r.data; };
     await call('catering_push_enqueue');
     const rows = (await call('catering_push_claim')) as Row[];

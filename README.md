@@ -14,68 +14,20 @@
 
 Приходът се отчита в месеца на кетъринга. Разходът за конкретен кетъринг (продукти, персонал) се пише в самия кетъринг. Общите разходи (гориво, наем, реклама) се въвеждат в „Разходи“. Печалбата е приходите минус двата вида разходи.
 
-## Настройка (еднократно)
+## Как е настроено
 
-### 1. Supabase
+- **База:** Supabase проектът на Cleaning Ideas (`pxvkhgmqhiuvqzalraog`). Всички обекти на кетъринга са с представка `catering_` и не пипат Cleaning Ideas. Схемата е в `supabase/schema.sql`, `push.sql`, `requests.sql`, `vault.sql`.
+- **Админ:** a.stoyanov98@abv.bg (таблица `catering_admins`), същият вход като в Cleaning Ideas.
+- **Тайни ключове:** в Supabase Vault (`catering_*`), не в Git и не във Vercel.
+- **Функции:** `catering-reminders` (пуска се на 5 мин. от pg_cron), `inbound-email`, `confirm-request`.
+- **Сайт:** Vercel, без нужда от Environment Variables. Публичният Supabase ключ и публичният ключ за известията са в кода.
 
-Приложението може да е в отделен проект или в съществуващ проект (например този на Cleaning Ideas). Всички таблици, функции и ключове на кетъринга започват с `catering_` и не пипат нищо друго в базата. Тайните ключове на функциите също са с представка `CATERING_`.
+## Какво остава ръчно
 
-
-1. Отворете проекта (или създайте нов на https://supabase.com, регион Frankfurt).
-2. **SQL Editor**: изпълнете по ред `supabase/schema.sql`, `supabase/push.sql` и `supabase/requests.sql`. Кетърингите за декември са в отделен файл извън репото, за да не са публични.
-3. **Authentication → Providers → Email**: изключете „Allow new users to sign up“.
-4. **Authentication → Users → Add user**: създайте администратора с имейл и парола и сложете отметка на „Auto Confirm User“.
-5. **SQL Editor**: направете го администратор, като замените имейла:
-   ```sql
-   insert into public.catering_admins(user_id) select id from auth.users where email = 'ВАШИЯТ@ИМЕЙЛ';
-   ```
-
-### 2. Vercel
-
-1. Импортирайте това репо в Vercel. Framework: Vite.
-2. В **Settings → Environment Variables** добавете стойностите от Supabase → Project Settings → API:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY` (ключът anon/public, **не** service_role)
-   - `VITE_PUSH_VAPID_PUBLIC_KEY` (виж стъпка 3)
-3. **Settings → Domains**: добавете домейна, например `attila-catering.app`.
-
-### 3. Известия на телефона (3 дни преди кетъринг, в 09:00 ч.)
-
-1. Генерирайте ключовете на вашия компютър (те не се качват в Git):
-   ```sh
-   node scripts/generate-vapid.mjs ВАШИЯТ@ИМЕЙЛ
-   ```
-2. Качете функцията и тайните ключове (Supabase CLI):
-   ```sh
-   supabase link --project-ref ВАШИЯТ-PROJECT-REF
-   supabase secrets set --env-file .private-push/server.env
-   supabase functions deploy catering-reminders --no-verify-jwt
-   ```
-3. Сложете стойността от `.private-push/public.env` във Vercel като `VITE_PUSH_VAPID_PUBLIC_KEY` и деплойнете отново.
-4. **Database → Extensions**: включете `pg_cron` и `pg_net`. После в `supabase/cron.sql` заменете `YOUR-PROJECT` и `ВАШИЯТ-CRON-SECRET` (стойността на `CATERING_PUSH_CRON_SECRET` от `server.env`) и изпълнете файла в SQL Editor.
-5. На телефона: отворете сайта. На iPhone първо „Сподели“ → „Добави към началния екран“ и отворете приложението от иконата. После **Настройки → Включи известията → Тестово известие**.
-
-### 4. Заявки от сайта и от имейл
-
-Заявките се появяват в „Заявки“ и като известие на телефона. „Потвърди“ отваря кетъринга с попълнените данни. След „Потвърди и запази“ той влиза в календара, а клиентът получава имейл с потвърждение.
-
-**Формата на сайта** (репото catering-attila): във Vercel на сайта добавете `NEXT_PUBLIC_DASHBOARD_SUPABASE_URL` и `NEXT_PUBLIC_DASHBOARD_SUPABASE_ANON_KEY` със същите стойности като тук. Формата продължава да праща и имейл.
-
-**Имейл с потвърждение до клиента** (Resend, както при MenuPix):
-```sh
-supabase secrets set CATERING_RESEND_API_KEY=re_... CATERING_EMAIL_FROM="Attila Catering <office@ВАШИЯ-ДОМЕЙН>" CATERING_EMAIL_REPLY_TO=ВАШАТА@ПОЩА
-supabase functions deploy confirm-request
-```
-Домейнът в `CATERING_EMAIL_FROM` трябва да е потвърден в Resend.
-
-**Писма, които клиентите пращат директно:**
-1. Направете тайна: `openssl rand -base64 32`, после `supabase secrets set CATERING_INBOUND_EMAIL_SECRET=...`.
-2. `supabase functions deploy inbound-email --no-verify-jwt`
-3. В Postmark (Inbound Stream) или Resend (Receiving) задайте webhook адрес:
-   `https://ВАШИЯТ-PROJECT.supabase.co/functions/v1/inbound-email?secret=ТАЙНАТА`
-4. В пощата си (Gmail → Настройки → Препращане) направете правило, което препраща запитванията към входящия адрес от Postmark/Resend.
-
-От писмото се разчитат дата (12.12, 12 декември), час (19:00, 19ч), брой гости („40 души“) и телефон. Всичко се проверява и допълва при потвърждаване.
+1. **Vercel:** Import на репото → Deploy → Settings → Domains → `attila-catering.app`.
+2. **Имейл с потвърждение до клиента:** Resend API ключ и потвърден домейн. Добавят се като Vault тайни `catering_resend_api_key`, `catering_email_from` (напр. `Attila Catering <office@домейн>`) и по желание `catering_email_reply_to`. Докато ги няма, потвърждаването работи, но имейл не се праща.
+3. **Писма, които клиентите пращат директно:** входящ адрес в Postmark или Resend с webhook към `https://pxvkhgmqhiuvqzalraog.supabase.co/functions/v1/inbound-email?secret=<catering_inbound_secret от Vault>` и препращане от пощата към него.
+4. **Известия на телефона:** в приложението → Настройки → „Включи известията“. На iPhone първо „Добави към началния екран“.
 
 ## Разработка
 

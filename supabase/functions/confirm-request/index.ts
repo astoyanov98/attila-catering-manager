@@ -2,7 +2,7 @@
 // Called from the dashboard by the logged-in admin after a request becomes a catering.
 import {createClient} from 'npm:@supabase/supabase-js@2.57.0';
 
-const cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type', 'Access-Control-Allow-Methods': 'POST, OPTIONS'};
+const cors = {'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info', 'Access-Control-Allow-Methods': 'POST, OPTIONS'};
 const bgDate = (iso: string) => iso.split('-').reverse().join('.');
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]!));
 
@@ -41,11 +41,18 @@ Deno.serve(async (request) => {
       'Поздрави,',
       'Attila Catering',
     ];
+    // Resend settings: Vault (catering_resend_api_key, catering_email_from, catering_email_reply_to) or environment.
+    const service = createClient(url, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false}});
+    const cfg = ((await service.rpc('catering_function_config')).data ?? {}) as Record<string, string>;
+    const resendKey = Deno.env.get('CATERING_RESEND_API_KEY') || cfg.catering_resend_api_key;
+    const from = Deno.env.get('CATERING_EMAIL_FROM') || cfg.catering_email_from;
+    const replyTo = Deno.env.get('CATERING_EMAIL_REPLY_TO') || cfg.catering_email_reply_to;
+    if (!resendKey || !from) return reply({sent: false, reason: 'EMAIL_NOT_CONFIGURED'});
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {Authorization: 'Bearer ' + Deno.env.get('CATERING_RESEND_API_KEY'), 'Content-Type': 'application/json', 'Idempotency-Key': 'attila-confirm/' + req.id},
+      headers: {Authorization: 'Bearer ' + resendKey, 'Content-Type': 'application/json', 'Idempotency-Key': 'attila-confirm/' + req.id},
       body: JSON.stringify({
-        from: Deno.env.get('CATERING_EMAIL_FROM'), to: [req.email], reply_to: Deno.env.get('CATERING_EMAIL_REPLY_TO') || undefined,
+        from, to: [req.email], reply_to: replyTo || undefined,
         subject: 'Потвърждение на кетъринг — ' + bgDate(cat.event_date),
         text: lines.join('\n'),
         html: '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#2a2a2a">' + lines.map((l) => (l ? esc(l) : '&nbsp;')).join('<br>') + '</div>',

@@ -1,7 +1,8 @@
 import {useEffect, useState} from 'react';
 import {supabase} from './supabase';
 
-const publicKey = import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY as string | undefined;
+// Public VAPID key (safe to ship); the private one is in Supabase Vault.
+const publicKey = (import.meta.env.VITE_PUSH_VAPID_PUBLIC_KEY as string | undefined) || 'BPiK1JpBhW4nqhtCIl7rLPdGLcb-O3w3djsgVolIoo7rrJ377FSD9QGEoVoVpTVx4-zY4e233PzfFagijq9ealA';
 const deviceKey = 'attila-push-device';
 const supported = () => window.isSecureContext && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 const standaloneIos = () => /iPhone|iPad/.test(navigator.userAgent) && !(window.matchMedia('(display-mode: standalone)').matches || (navigator as unknown as {standalone?: boolean}).standalone);
