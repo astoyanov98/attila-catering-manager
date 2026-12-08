@@ -102,6 +102,16 @@ export function received(c: Catering): number {
   return c.deposit_paid_on ? money(c.deposit) : 0;
 }
 
+/** Money in by date: the deposit on its date, the rest when it was paid in full (prepayments count when they arrive). */
+export function payments(c: Catering): {date: string; amount: number}[] {
+  if (c.status === 'cancelled') return [];
+  const out: {date: string; amount: number}[] = [];
+  const deposit = c.deposit_paid_on ? Math.min(c.deposit, c.total_price || c.deposit) : 0;
+  if (c.deposit_paid_on && deposit > 0) out.push({date: c.deposit_paid_on, amount: money(deposit)});
+  if (c.balance_paid_on) out.push({date: c.balance_paid_on, amount: money(c.total_price - deposit)});
+  return out.filter((p) => p.amount > 0);
+}
+
 /** What is still to be collected. */
 export function outstanding(c: Catering): number {
   return c.status === 'cancelled' ? 0 : money(Math.max(0, c.total_price - received(c)));
@@ -133,7 +143,8 @@ export type MonthTotals = { month: string; revenue: number; received: number; co
 export function monthTotals(caterings: Catering[], expenses: Expense[], month: string): MonthTotals {
   const active = caterings.filter((c) => c.status !== 'cancelled' && c.event_date.startsWith(month));
   const revenue = money(active.reduce((s, c) => s + c.total_price, 0));
-  const got = money(active.reduce((s, c) => s + received(c), 0));
+  // Received is counted in the month the money came in, so a prepayment shows up straight away.
+  const got = money(caterings.flatMap(payments).filter((p) => p.date.startsWith(month)).reduce((s, p) => s + p.amount, 0));
   const direct = active.reduce((s, c) => s + cateringCosts(c).total, 0);
   const other = expenses.filter((e) => e.spent_on.startsWith(month)).reduce((s, e) => s + e.amount, 0);
   const costs = money(direct + other);

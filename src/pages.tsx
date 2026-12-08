@@ -95,7 +95,7 @@ export function CalendarPage({data, today, openCatering}: Props) {
         const items = iso ? byDay(iso) : [];
         return <div key={i} className={'cell' + (!iso ? ' empty' : '') + (iso === today ? ' today' : '') + (iso === selected ? ' chosen' : '')} onClick={() => iso && setSelected(iso)} onDoubleClick={() => iso && openCatering(null, iso)}>
           {iso && <span className="daynum">{Number(iso.slice(8))}</span>}
-          {items.slice(0, 2).map((c) => <button key={c.id} className={'chip ' + presentation(c, today).tone} title={(c.event_time ? timeRange(c) + ' · ' : '') + c.client_name} onClick={(e) => { e.stopPropagation(); openCatering(c); }}>{c.client_name}</button>)}
+          {items.slice(0, 2).map((c) => <button key={c.id} className={'chip ' + presentation(c, today).tone} title={(c.event_time ? timeRange(c) + ' · ' : '') + c.client_name} onClick={(e) => { e.stopPropagation(); openCatering(c); }}>{c.status === 'planned' && c.total_price > 0 && outstanding(c) === 0 ? '✓ ' : ''}{c.client_name}</button>)}
           {items.length > 2 && <small className="more">+{items.length - 2} още</small>}
         </div>;
       })}</div>
@@ -266,7 +266,7 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
           <span className="tick">{c.status === 'done' ? '✓' : ''}</span><span><strong>Изпълнен</strong><small>{c.status === 'done' ? 'Натисни, за да отмениш' : 'Отбележи след събитието'}</small></span>
         </button>
         <button className={'toggle' + (paid ? ' on' : '')} disabled={busy || c.total_price <= 0} onClick={() => { if (paid) { if (confirm('Да отменя ли плащането?')) quick({balance_paid_on: '', deposit_paid_on: ''}); } else quick({balance_paid_on: today, deposit_paid_on: f.deposit_paid_on || (c.deposit > 0 ? today : '')}); }}>
-          <span className="tick">{paid ? '✓' : ''}</span><span><strong>Платено</strong><small>{paid ? 'Натисни, за да отмениш' : 'Може и предварително'}</small></span>
+          <span className="tick">{paid ? '✓' : ''}</span><span><strong>Платено</strong><small>{paid ? (c.status === 'planned' ? 'Платено предварително · натисни, за да отмениш' : 'Натисни, за да отмениш') : 'Може и преди събитието'}</small></span>
         </button>
         {c.deposit > 0 && !c.deposit_paid_on && !paid && <button className="link" disabled={busy} onClick={() => quick({deposit_paid_on: today})}>Само капарото е платено</button>}
       </div>}

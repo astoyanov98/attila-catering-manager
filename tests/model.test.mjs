@@ -59,3 +59,11 @@ test('products 33% always, 17% commission only for Елизиум and Ливин
   const d=M.cateringFromForm({...f,channel:'direct',client_name:'Иван'});assert.equal(d.commission_rate,0);assert.equal(M.cateringCosts(d).total,330);
   assert.equal(M.cateringFromForm({...f,channel:'hack'}).channel,'direct');
 });
+
+test('prepayment counts as received in the month it was paid',()=>{
+  const c={...base,event_date:'2027-03-10',deposit:500,deposit_paid_on:'2027-01-15',balance_paid_on:'2027-02-20'};
+  assert.equal(M.monthTotals([c],[],'2027-01').received,500);
+  assert.equal(M.monthTotals([c],[],'2027-02').received,1500);
+  assert.equal(M.monthTotals([c],[],'2027-03').received,0);
+  assert.equal(M.monthTotals([c],[],'2027-03').revenue,2000);
+});
