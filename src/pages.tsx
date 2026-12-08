@@ -1,0 +1,298 @@
+import {useEffect, useRef, useState, type ReactNode} from 'react';
+import type {Data} from './data';
+import type {Page} from './App';
+import {
+  bgDate, cateringFromForm, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
+  type Catering, type Expense, type Request,
+} from './model';
+import {PushSettings} from './push';
+import {Icon} from './icons';
+
+type Props = {data: Data; today: string; openCatering: (c: Catering | null, date?: string) => void; confirmRequest: (r: Request) => void; go: (p: Page) => void};
+
+const clientLine = (c: Catering) => [c.guests ? c.guests + ' гости' : '', c.address !== c.client_name ? c.address : ''].filter(Boolean).join(' · ');
+
+function CateringRow({c, today, open}: {c: Catering; today: string; open: () => void}) {
+  const state = presentation(c, today);
+  return <button className="row" onClick={open}>
+    <span className={'dot ' + state.tone}/>
+    <span className="row-main"><strong>{c.client_name}</strong><small>{longDate(c.event_date)}{c.event_time ? ' · ' + timeRange(c) : ''}{clientLine(c) ? ' · ' + clientLine(c) : ''}</small></span>
+    <span className="row-side"><strong>{eur(c.total_price)}</strong><span className={'pill-state ' + state.tone}>{state.label}</span></span>
+  </button>;
+}
+
+function Stat({label, value, tone}: {label: string; value: string; tone?: string}) {
+  return <div className={'stat ' + (tone ?? '')}><small>{label}</small><strong>{value}</strong></div>;
+}
+function Empty({children}: {children: ReactNode}) { return <p className="empty-text">{children}</p>; }
+
+export function Home({data, today, openCatering, confirmRequest, go}: Props) {
+  const fresh = data.requests.filter((r) => r.status === 'new');
+  const month = today.slice(0, 7), t = monthTotals(data.caterings, data.expenses, month);
+  const soon = upcoming(data.caterings, today, 3);
+  const next = upcoming(data.caterings, today, 60);
+  const confirm = data.caterings.filter((c) => presentation(c, today).tone === 'orange');
+  const unpaid = data.caterings.filter((c) => c.status === 'done' && outstanding(c) > 0);
+  const m = Number(month.slice(5));
+  const attention = [...confirm, ...unpaid];
+  return <>
+    <section className="stats">
+      <Stat label={'Приходи · ' + monthNames[m - 1]} value={eur(t.revenue)}/>
+      <Stat label="Разходи" value={eur(t.costs)}/>
+      <Stat label="Печалба" value={eur(t.profit)} tone={t.profit >= 0 ? 'green' : 'red'}/>
+      <Stat label="Получено" value={eur(t.received)}/>
+    </section>
+    {fresh.length > 0 && <section className="panel requests-panel"><div className="section-head"><h2>Нови заявки <span className="count">{fresh.length}</span></h2><button className="link" onClick={() => go('requests')}>Всички</button></div>{fresh.slice(0, 3).map((r) => <RequestRow key={r.id} r={r} confirm={() => confirmRequest(r)}/>)}</section>}
+    {soon.length > 0 && <section className="panel highlight"><h2>Следващите 3 дни</h2>{soon.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>)}</section>}
+    {attention.length > 0 && <section className="panel"><h2>Нужно действие <span className="count">{attention.length}</span></h2>{attention.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>)}</section>}
+    <section className="panel"><div className="section-head"><h2>Предстоящи</h2><button className="link" onClick={() => go('calendar')}>Календар</button></div>
+      {next.length ? next.slice(0, 8).map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма предстоящи кетъринги в следващите 2 месеца.</Empty>}
+    </section>
+  </>;
+}
+
+function RequestRow({r, confirm, decline}: {r: Request; confirm: () => void; decline?: () => void}) {
+  const [open, setOpen] = useState(false);
+  const when = [r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : ''].filter(Boolean).join(' · ');
+  return <div className="request">
+    <button className="row" onClick={() => setOpen((v) => !v)}>
+      <span className="req-icon"><Icon name={r.source === 'email' ? 'mail' : 'globe'} size={18}/></span>
+      <span className="row-main"><strong>{r.client_name || r.email || 'Без име'}</strong><small>{when}</small></span>
+      <span className="row-side">{r.status === 'new' ? <span className="pill-state blue">Нова</span> : r.status === 'confirmed' ? <span className="pill-state green">Потвърдена</span> : <span className="pill-state gray">Отказана</span>}<small>{new Date(r.created_at).toLocaleDateString('bg-BG', {day: 'numeric', month: 'short'})}</small></span>
+    </button>
+    {open && <div className="request-body">
+      {r.subject && <strong>{r.subject}</strong>}
+      {r.message && <p className="pre">{r.message}</p>}
+      <p className="muted">{[r.email, r.phone].filter(Boolean).join(' · ')}</p>
+    </div>}
+    {r.status === 'new' && <div className="request-actions"><button className="primary" onClick={confirm}>Потвърди</button>{decline && <button className="outline" onClick={decline}>Откажи</button>}{r.phone && <a className="link" href={'tel:' + r.phone.replace(/\s/g, '')}>Обади се</a>}</div>}
+  </div>;
+}
+
+export function RequestsPage({data, confirmRequest}: Props) {
+  const [tab, setTab] = useState<'new' | 'done'>('new');
+  const list = data.requests.filter((r) => (tab === 'new' ? r.status === 'new' : r.status !== 'new'));
+  return <section className="panel">
+    <div className="toolbar"><div className="tabs"><button className={tab === 'new' ? 'active' : ''} onClick={() => setTab('new')}>Нови</button><button className={tab === 'done' ? 'active' : ''} onClick={() => setTab('done')}>Обработени</button></div></div>
+    <p className="muted small">Заявките идват от формата на сайта и от имейлите. „Потвърди“ отваря кетъринга с попълнените данни; след записа клиентът получава имейл с потвърждение.</p>
+    {list.length ? list.map((r) => <RequestRow key={r.id} r={r} confirm={() => confirmRequest(r)} decline={() => { if (confirm('Да откажа ли заявката?')) void data.setRequestStatus(r.id, 'declined'); }}/>) : <Empty>{tab === 'new' ? 'Няма нови заявки.' : 'Няма обработени заявки.'}</Empty>}
+  </section>;
+}
+
+export function CalendarPage({data, today, openCatering}: Props) {
+  const [ym, setYm] = useState(() => today.slice(0, 7));
+  const [selected, setSelected] = useState(today);
+  const [y, m] = ym.split('-').map(Number);
+  const shift = (d: number) => { const date = new Date(Date.UTC(y, m - 1 + d, 1)); setYm(date.toISOString().slice(0, 7)); };
+  const byDay = (iso: string) => data.caterings.filter((c) => c.event_date === iso).sort((a, b) => (a.event_time ?? '').localeCompare(b.event_time ?? ''));
+  const day = byDay(selected);
+  const cards = data.caterings.filter((c) => c.event_date >= today && c.status !== 'cancelled').sort((x, z) => (x.event_date + (x.event_time ?? '')).localeCompare(z.event_date + (z.event_time ?? ''))).slice(0, 6);
+  return <div className="calendar-layout"><div className="calendar-main">
+    <section className="panel calendar">
+      <div className="calendar-head"><button className="iconbtn" aria-label="Предишен месец" onClick={() => shift(-1)}><Icon name="left"/></button><h2>{monthNames[m - 1]} {y}</h2><button className="iconbtn" aria-label="Следващ месец" onClick={() => shift(1)}><Icon name="right"/></button><button className="link" onClick={() => { setYm(today.slice(0, 7)); setSelected(today); }}>Днес</button></div>
+      <div className="weekdays">{['Пон', 'Вт', 'Ср', 'Чет', 'Пет', 'Съб', 'Нед'].map((d) => <span key={d}>{d}</span>)}</div>
+      <div className="grid">{monthGrid(y, m - 1).map((iso, i) => {
+        const items = iso ? byDay(iso) : [];
+        return <div key={i} className={'cell' + (!iso ? ' empty' : '') + (iso === today ? ' today' : '') + (iso === selected ? ' chosen' : '')} onClick={() => iso && setSelected(iso)} onDoubleClick={() => iso && openCatering(null, iso)}>
+          {iso && <span className="daynum">{Number(iso.slice(8))}</span>}
+          {items.slice(0, 2).map((c) => <button key={c.id} className={'chip ' + presentation(c, today).tone} title={(c.event_time ? timeRange(c) + ' · ' : '') + c.client_name} onClick={(e) => { e.stopPropagation(); openCatering(c); }}>{c.client_name}</button>)}
+          {items.length > 2 && <small className="more">+{items.length - 2} още</small>}
+        </div>;
+      })}</div>
+      <div className="legend"><span><i className="dot blue"/>Планиран</span><span><i className="dot red"/>Очаква плащане</span><span><i className="dot orange"/>За потвърждение</span><span><i className="dot green"/>Платен</span></div>
+    </section>
+    <section className="panel"><div className="section-head"><h2>{longDate(selected)}</h2><button className="link" onClick={() => openCatering(null, selected)}>Добави</button></div>
+      {day.length ? day.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма кетъринги за тази дата.</Empty>}
+    </section>
+  </div>
+  <aside className="event-cards"><h2>Предстоящи</h2>{cards.length ? cards.map((c) => <button key={c.id} className={'event-card ' + presentation(c, today).tone} onClick={() => openCatering(c)}>
+    <span className="big">{Number(c.event_date.slice(8))}</span><strong>{c.client_name}</strong>
+    <small>{longDate(c.event_date)}{c.event_time ? ' · ' + timeRange(c) : ''}</small>
+  </button>) : <Empty>Няма предстоящи кетъринги.</Empty>}</aside>
+  </div>;
+}
+
+export function CateringsPage({data, today, openCatering}: Props) {
+  const [filter, setFilter] = useState<'upcoming' | 'past' | 'all'>('upcoming');
+  const [q, setQ] = useState('');
+  const list = data.caterings
+    .filter((c) => (filter === 'upcoming' ? c.event_date >= today : filter === 'past' ? c.event_date < today : true))
+    .filter((c) => !q.trim() || (c.client_name + ' ' + c.address + ' ' + c.client_phone).toLocaleLowerCase('bg').includes(q.trim().toLocaleLowerCase('bg')))
+    .sort((a, b) => (filter === 'past' ? b.event_date.localeCompare(a.event_date) : a.event_date.localeCompare(b.event_date)));
+  return <section className="panel">
+    <div className="toolbar"><div className="tabs">{([['upcoming', 'Предстоящи'], ['past', 'Минали'], ['all', 'Всички']] as const).map(([k, l]) => <button key={k} className={filter === k ? 'active' : ''} onClick={() => setFilter(k)}>{l}</button>)}</div><input className="search" placeholder="Търси клиент, адрес, телефон…" value={q} onChange={(e) => setQ(e.target.value)}/></div>
+    {list.length ? list.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма кетъринги.</Empty>}
+  </section>;
+}
+
+export function FinancePage({data, today}: Props) {
+  const [year, setYear] = useState(Number(today.slice(0, 4)));
+  const rows = yearTotals(data.caterings, data.expenses, year);
+  const sum = (k: 'revenue' | 'received' | 'costs' | 'profit') => rows.reduce((s, r) => s + r[k], 0);
+  const max = Math.max(1, ...rows.map((r) => Math.max(r.revenue, r.costs)));
+  const owed = data.caterings.reduce((s, c) => s + outstanding(c), 0);
+  return <>
+    <div className="year-switch"><button className="iconbtn" aria-label="Предишна година" onClick={() => setYear(year - 1)}><Icon name="left"/></button><h2>{year}</h2><button className="iconbtn" aria-label="Следваща година" onClick={() => setYear(year + 1)}><Icon name="right"/></button></div>
+    <section className="stats">
+      <Stat label="Приходи" value={eur(sum('revenue'))}/><Stat label="Разходи" value={eur(sum('costs'))}/>
+      <Stat label="Печалба" value={eur(sum('profit'))} tone={sum('profit') >= 0 ? 'green' : 'red'}/><Stat label="Остава да се събере" value={eur(owed)} tone={owed > 0 ? 'red' : ''}/>
+    </section>
+    <section className="panel"><h2>По месеци</h2>
+      <div className="bars">{rows.map((r, i) => <div key={r.month} className="bar-col" title={`${monthNames[i]}: приходи ${eur(r.revenue)}, разходи ${eur(r.costs)}`}><div className="bar-pair"><span className="bar revenue" style={{height: (r.revenue / max) * 100 + '%'}}/><span className="bar costs" style={{height: (r.costs / max) * 100 + '%'}}/></div><small>{monthNames[i].slice(0, 3)}</small></div>)}</div>
+      <div className="legend"><span><i className="dot brand"/>Приходи</span><span><i className="dot gold"/>Разходи</span></div>
+      <div className="table-wrap"><table><thead><tr><th>Месец</th><th>Кетъринги</th><th>Приходи</th><th>Получено</th><th>Разходи</th><th>Печалба</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={r.month}><td>{monthNames[i]}</td><td>{r.count}</td><td>{eur(r.revenue)}</td><td>{eur(r.received)}</td><td>{eur(r.costs)}</td><td className={r.profit < 0 ? 'neg' : ''}>{eur(r.profit)}</td></tr>)}</tbody>
+      </table></div>
+    </section>
+  </>;
+}
+
+const categories = ['Продукти', 'Персонал', 'Транспорт', 'Гориво', 'Наем', 'Оборудване', 'Реклама', 'Други'];
+
+export function ExpensesPage({data, today}: Props) {
+  const [edit, setEdit] = useState<Expense | null | 'new'>(null);
+  const [month, setMonth] = useState(today.slice(0, 7));
+  const list = data.expenses.filter((e) => e.spent_on.startsWith(month));
+  const [y, m] = month.split('-').map(Number);
+  const shift = (d: number) => setMonth(new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7));
+  return <>
+    <div className="year-switch"><button className="iconbtn" aria-label="Предишен месец" onClick={() => shift(-1)}><Icon name="left"/></button><h2>{monthNames[m - 1]} {y}</h2><button className="iconbtn" aria-label="Следващ месец" onClick={() => shift(1)}><Icon name="right"/></button></div>
+    <section className="panel"><div className="section-head"><h2>Разходи · {eur(list.reduce((s, e) => s + e.amount, 0))}</h2><button className="primary pill" onClick={() => setEdit('new')}><Icon name="plus" size={18}/>Разход</button></div>
+      <p className="muted small">Тук са общите разходи. Разходът за конкретен кетъринг се пише в самия кетъринг.</p>
+      {list.length ? list.map((e) => <button key={e.id} className="row" onClick={() => setEdit(e)}><span className="row-main"><strong>{e.title}</strong><small>{bgDate(e.spent_on)} · {e.category}{e.catering_id ? ' · ' + (data.caterings.find((c) => c.id === e.catering_id)?.client_name ?? '') : ''}</small></span><span className="row-side"><strong>{eur(e.amount)}</strong></span></button>) : <Empty>Няма разходи за месеца.</Empty>}
+    </section>
+    {edit && <ExpenseDialog data={data} expense={edit === 'new' ? null : edit} today={today} close={() => setEdit(null)}/>}
+  </>;
+}
+
+function Dialog({title, close, children}: {title: string; close: () => void; children: ReactNode}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => { ref.current?.showModal(); }, []);
+  return <dialog ref={ref} className="dialog" onCancel={(e) => { e.preventDefault(); close(); }}>
+    <div className="dialog-head"><h2>{title}</h2><button className="iconbtn ghost" aria-label="Затвори" onClick={close}><Icon name="close"/></button></div>
+    {children}
+  </dialog>;
+}
+
+function ExpenseDialog({data, expense, today, close}: {data: Data; expense: Expense | null; today: string; close: () => void}) {
+  const [f, setF] = useState({spent_on: expense?.spent_on ?? today, category: expense?.category ?? 'Продукти', title: expense?.title ?? '', amount: expense ? String(expense.amount) : '', catering_id: expense?.catering_id ?? ''});
+  const [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const set = (k: keyof typeof f) => (e: {target: {value: string}}) => setF({...f, [k]: e.target.value});
+  return <Dialog title={expense ? 'Разход' : 'Нов разход'} close={close}>
+    <form className="form" onSubmit={async (e) => {
+      e.preventDefault(); setError('');
+      const amount = Number(f.amount.replace(',', '.'));
+      if (!f.title.trim() || !Number.isFinite(amount) || amount < 0 || !f.spent_on) { setError('Въведете описание, дата и сума.'); return; }
+      setBusy(true);
+      try { await data.saveExpense(expense?.id ?? null, {spent_on: f.spent_on, category: f.category, title: f.title.trim(), amount, catering_id: f.catering_id || null}); close(); }
+      catch (err) { setError((err as Error).message); setBusy(false); }
+    }}>
+      <label className="field">Описание<input required value={f.title} onChange={set('title')}/></label>
+      <div className="form-row"><label className="field">Сума (€)<input required inputMode="decimal" value={f.amount} onChange={set('amount')}/></label><label className="field">Дата<input required type="date" value={f.spent_on} onChange={set('spent_on')}/></label></div>
+      <label className="field">Категория<select value={f.category} onChange={set('category')}>{categories.map((c) => <option key={c}>{c}</option>)}</select></label>
+      <label className="field">Към кетъринг (по избор)<select value={f.catering_id} onChange={set('catering_id')}><option value="">—</option>{data.caterings.slice().sort((a, b) => b.event_date.localeCompare(a.event_date)).map((c) => <option key={c.id} value={c.id}>{bgDate(c.event_date)} · {c.client_name}</option>)}</select></label>
+      {error && <p className="alert" role="alert">{error}</p>}
+      <div className="actions">{expense && <button type="button" className="danger" disabled={busy} onClick={async () => { if (confirm('Да изтрия ли разхода?')) { await data.deleteExpense(expense.id); close(); } }}>Изтрий</button>}<button type="button" className="outline" onClick={close}>Отказ</button><button className="primary" disabled={busy}>Запази</button></div>
+    </form>
+  </Dialog>;
+}
+
+export function CateringDialog({data, catering, date, request, today, close}: {data: Data; catering: Catering | null; date?: string; request?: Request; today: string; close: () => void}) {
+  const c = catering, rq = request;
+  const s = (v: number | null | undefined) => (v === null || v === undefined ? '' : String(v));
+  const [f, setF] = useState<Record<string, string>>({
+    client_name: c?.client_name ?? rq?.client_name ?? '', client_phone: c?.client_phone ?? rq?.phone ?? '', event_date: c?.event_date ?? rq?.event_date ?? date ?? today, event_time: c?.event_time?.slice(0, 5) ?? rq?.event_time?.slice(0, 5) ?? '',
+    address: c?.address ?? rq?.address ?? '', guests: s(c?.guests ?? rq?.guests), price_per_guest: s(c?.price_per_guest), total_price: c ? String(c.total_price) : '', deposit: c ? String(c.deposit) : '',
+    deposit_paid_on: c?.deposit_paid_on ?? '', balance_paid_on: c?.balance_paid_on ?? '', cost: c ? String(c.cost) : '', menu: c?.menu ?? '', notes: c?.notes ?? (rq ? [rq.email && 'Имейл: ' + rq.email, rq.message].filter(Boolean).join('\n') : ''), status: c?.status ?? 'planned',
+    event_time_to: c?.event_time_to?.slice(0, 5) ?? '', payment_method: c?.payment_method ?? '',
+  });
+  const [items, setItems] = useState(() => (c?.items ?? []).map((i) => ({name: i.name, quantity: String(i.quantity), price: i.price === null ? '' : String(i.price)})));
+  const setItem = (i: number, k: 'name' | 'quantity' | 'price', v: string) => setItems(items.map((it, j) => (j === i ? {...it, [k]: v} : it)));
+  const [edit, setEdit] = useState(!c), [error, setError] = useState(''), [busy, setBusy] = useState(false);
+  const set = (k: string) => (e: {target: {value: string}}) => setF({...f, [k]: e.target.value});
+  const save = async (next: Record<string, string>) => {
+    setError(''); setBusy(true);
+    try {
+      const id = await data.saveCatering(c?.id ?? null, cateringFromForm(next, items));
+      if (rq) alert(await data.confirmRequest(rq.id, id));
+      close();
+    }
+    catch (err) { setError((err as Error).message); setBusy(false); }
+  };
+  const itemSum = itemsTotal(items.filter((i) => i.name.trim()).map((i) => ({name: i.name, quantity: Number(i.quantity.replace(',', '.')) || 1, price: i.price ? Number(i.price.replace(',', '.')) || 0 : null})));
+  const auto = f.guests && f.price_per_guest ? Number(f.guests) * Number(f.price_per_guest.replace(',', '.')) : itemSum > 0 ? itemSum : null;
+
+  if (c && !edit) {
+    const state = presentation(c, today), rest = outstanding(c);
+    const extra = data.expenses.filter((e) => e.catering_id === c.id).reduce((sum, e) => sum + e.amount, 0);
+    const quick = (patch: Record<string, string>) => void save({...f, ...patch});
+    return <Dialog title={c.client_name} close={close}>
+      <div className={'status-banner ' + state.tone}>{state.label}</div>
+      <dl className="details">
+        <dt>Дата</dt><dd>{longDate(c.event_date)}{c.event_time ? ' · ' + timeRange(c) : ''}</dd>
+        {c.client_phone && <><dt>Телефон</dt><dd><a href={'tel:' + c.client_phone.replace(/\s/g, '')}>{c.client_phone}</a></dd></>}
+        {c.address && <><dt>Адрес</dt><dd><a href={'https://maps.google.com/?q=' + encodeURIComponent(c.address)} target="_blank" rel="noreferrer">{c.address}</a></dd></>}
+        {c.guests && <><dt>Гости</dt><dd>{c.guests}{c.price_per_guest !== null ? ' × ' + eur(c.price_per_guest) : ''}</dd></>}
+        <dt>Цена</dt><dd>{eur(c.total_price)}</dd>
+        <dt>Капаро</dt><dd>{eur(c.deposit)} {c.deposit > 0 && (c.deposit_paid_on ? '· платено на ' + bgDate(c.deposit_paid_on) : '· не е платено')}</dd>
+        {c.payment_method && <><dt>Плащане</dt><dd>{paymentLabels[c.payment_method]}</dd></>}
+        <dt>Получено</dt><dd>{eur(received(c))}{rest > 0 ? ' · остават ' + eur(rest) : ''}</dd>
+        <dt>Разход</dt><dd>{eur(c.cost + extra)}</dd>
+        <dt>Печалба</dt><dd><strong>{eur(c.total_price - c.cost - extra)}</strong></dd>
+      </dl>
+      {c.items.length > 0 && <div className="block"><h3>Съдържание</h3><ul className="items">{c.items.map((i, k) => <li key={k}><span>{i.name}</span><span className="muted">{i.quantity}{i.price !== null ? ' × ' + eur(i.price) : ''}</span></li>)}</ul></div>}
+      {c.menu && <div className="block"><h3>Меню</h3><p className="pre">{c.menu}</p></div>}
+      {c.notes && <div className="block"><h3>Бележки</h3><p className="pre">{c.notes}</p></div>}
+      {error && <p className="alert" role="alert">{error}</p>}
+      <div className="quick">
+        {c.status === 'planned' && <button className="primary" disabled={busy} onClick={() => quick({status: 'done'})}>Изпълнен</button>}
+        {c.status === 'done' && <button className="outline" disabled={busy} onClick={() => { if (confirm('Да върна ли кетъринга като неизпълнен?')) quick({status: 'planned'}); }}>Отмени „Изпълнен“</button>}
+        {c.deposit > 0 && !c.deposit_paid_on && c.status !== 'cancelled' && <button className="outline" disabled={busy} onClick={() => quick({deposit_paid_on: today})}>Капарото е платено</button>}
+        {rest > 0 && <button className="primary" disabled={busy} onClick={() => quick({balance_paid_on: today, deposit_paid_on: f.deposit_paid_on || today})}>Платено изцяло</button>}
+        {c.balance_paid_on && <button className="outline" disabled={busy} onClick={() => { if (confirm('Да отменя ли плащането?')) quick({balance_paid_on: ''}); }}>Отмени плащането</button>}
+      </div>
+      <div className="actions"><button className="danger" disabled={busy} onClick={async () => { if (confirm('Да изтрия ли кетъринга?')) { await data.deleteCatering(c.id); close(); } }}>Изтрий</button><button className="outline" onClick={() => setEdit(true)}>Редактирай</button></div>
+    </Dialog>;
+  }
+
+  return <Dialog title={c ? 'Редакция' : rq ? 'Потвърди заявка' : 'Нов кетъринг'} close={close}>
+    {rq && <p className="muted small">Проверете данните от заявката и допълнете цената. След „Запази“ кетърингът влиза в календара{rq.email ? ', а клиентът получава имейл с потвърждение' : ''}.</p>}
+    <form className="form" onSubmit={(e) => { e.preventDefault(); void save(f); }}>
+      <label className="field">Клиент<input required value={f.client_name} onChange={set('client_name')} placeholder="Име или фирма"/></label>
+      <label className="field">Телефон<input type="tel" value={f.client_phone} onChange={set('client_phone')}/></label>
+      <div className="form-row"><label className="field">Дата<input required type="date" value={f.event_date} onChange={set('event_date')}/></label><div className="field">Час<div className="time-range"><input type="time" aria-label="От" value={f.event_time} onChange={set('event_time')}/><span>–</span><input type="time" aria-label="До" value={f.event_time_to} onChange={set('event_time_to')}/></div></div></div>
+      <label className="field">Адрес на събитието<input value={f.address} onChange={set('address')}/></label>
+      <div className="form-row"><label className="field">Брой гости<input inputMode="numeric" value={f.guests} onChange={set('guests')}/></label><label className="field">Цена на човек (€)<input inputMode="decimal" value={f.price_per_guest} onChange={set('price_per_guest')}/></label></div>
+      <label className="field">Обща цена (€)<input inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder={auto !== null && Number.isFinite(auto) ? 'Автоматично: ' + auto.toFixed(2) : ''}/></label>
+      <div className="form-row"><label className="field">Капаро (€)<input inputMode="decimal" value={f.deposit} onChange={set('deposit')}/></label><label className="field">Капаро платено на<input type="date" value={f.deposit_paid_on} onChange={set('deposit_paid_on')}/></label></div>
+      <div className="form-row"><label className="field">Разход за кетъринга (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Продукти, персонал…"/></label><label className="field">Платено изцяло на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
+      <fieldset className="items-edit"><legend>Какво съдържа кетърингът</legend>
+        {items.map((it, i) => <div className="item-row" key={i}>
+          <input aria-label="Позиция" placeholder="Напр. мини сандвичи" value={it.name} onChange={(e) => setItem(i, 'name', e.target.value)}/>
+          <input aria-label="Брой" inputMode="decimal" placeholder="Бр." value={it.quantity} onChange={(e) => setItem(i, 'quantity', e.target.value)}/>
+          <input aria-label="Цена за брой" inputMode="decimal" placeholder="€/бр." value={it.price} onChange={(e) => setItem(i, 'price', e.target.value)}/>
+          <button type="button" className="iconbtn ghost" aria-label="Премахни" onClick={() => setItems(items.filter((_, j) => j !== i))}><Icon name="close" size={16}/></button>
+        </div>)}
+        <button type="button" className="link" onClick={() => setItems([...items, {name: '', quantity: '', price: ''}])}>+ Добави позиция</button>
+        {itemSum > 0 && <small className="muted">Сума на позициите: {eur(itemSum)}</small>}
+      </fieldset>
+      <label className="field">Меню / описание<textarea rows={3} value={f.menu} onChange={set('menu')}/></label>
+      <label className="field">Начин на плащане<select value={f.payment_method} onChange={set('payment_method')}><option value="">—</option><option value="bank">По банка</option><option value="cash">В брой</option><option value="card">С карта</option></select></label>
+      <label className="field">Бележки<textarea rows={2} value={f.notes} onChange={set('notes')}/></label>
+      {c && <label className="field">Състояние<select value={f.status} onChange={set('status')}><option value="planned">Планиран</option><option value="done">Изпълнен</option><option value="cancelled">Отказан</option></select></label>}
+      {error && <p className="alert" role="alert">{error}</p>}
+      <div className="actions"><button type="button" className="outline" onClick={c ? () => setEdit(false) : close}>Отказ</button><button className="primary" disabled={busy}>{busy ? 'Запис…' : rq ? 'Потвърди и запази' : 'Запази'}</button></div>
+    </form>
+  </Dialog>;
+}
+
+export function SettingsPage({userId}: {userId: string}) {
+  return <>
+    <section className="panel"><h2>Известия на телефона</h2><PushSettings userId={userId}/></section>
+    <section className="panel"><h2>Инсталиране на телефона</h2>
+      <p className="muted">iPhone: отворете сайта в Safari → бутон „Сподели“ → „Добави към началния екран“. След това отворете приложението от иконата и включете известията.</p>
+      <p className="muted">Android: в Chrome менюто → „Инсталиране на приложението“.</p>
+    </section>
+    <p className="muted small">Напомнянето идва 3 дни преди кетъринга в 09:00 ч.</p>
+  </>;
+}

@@ -1,0 +1,185 @@
+export type Status = 'planned' | 'done' | 'cancelled';
+
+export type Item = {name: string; quantity: number; price: number | null};
+export type PaymentMethod = '' | 'cash' | 'bank' | 'card';
+export const paymentLabels: Record<PaymentMethod, string> = {'': '—', cash: 'В брой', bank: 'По банка', card: 'С карта'};
+
+export type Catering = {
+  id: string;
+  client_name: string;
+  client_phone: string;
+  event_date: string;
+  event_time: string | null;
+  event_time_to: string | null;
+  address: string;
+  guests: number | null;
+  price_per_guest: number | null;
+  total_price: number;
+  deposit: number;
+  deposit_paid_on: string | null;
+  balance_paid_on: string | null;
+  cost: number;
+  menu: string;
+  items: Item[];
+  payment_method: PaymentMethod;
+  notes: string;
+  status: Status;
+};
+
+export const itemsTotal = (items: Item[]) => money(items.reduce((s, i) => s + (i.price ?? 0) * i.quantity, 0));
+export const timeRange = (c: Pick<Catering, 'event_time' | 'event_time_to'>) =>
+  c.event_time ? c.event_time.slice(0, 5) + (c.event_time_to ? '–' + c.event_time_to.slice(0, 5) : '') : '';
+
+export type Expense = {
+  id: string;
+  spent_on: string;
+  category: string;
+  title: string;
+  amount: number;
+  catering_id: string | null;
+};
+
+export type Request = {
+  id: string;
+  source: 'site' | 'email';
+  client_name: string;
+  email: string;
+  phone: string;
+  event_date: string | null;
+  event_time: string | null;
+  guests: number | null;
+  address: string;
+  subject: string;
+  message: string;
+  status: 'new' | 'confirmed' | 'declined';
+  catering_id: string | null;
+  confirmation_sent_at: string | null;
+  created_at: string;
+};
+
+export type Tone = 'blue' | 'red' | 'orange' | 'green' | 'gray';
+
+export const money = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const eur = (n: number) =>
+  new Intl.NumberFormat('bg-BG', { style: 'currency', currency: 'EUR' }).format(n);
+
+/** Today's date in Sofia as YYYY-MM-DD, independent of the phone's time zone. */
+export function sofiaToday(now = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+}
+
+export function addDays(iso: string, days: number): string {
+  const d = new Date(iso + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+export const bgDate = (iso: string) => (iso ? iso.split('-').reverse().join('.') : '');
+export const longDate = (iso: string) =>
+  new Date(iso + 'T12:00:00').toLocaleDateString('bg-BG', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric' });
+
+/** Money already received for this catering. */
+export function received(c: Catering): number {
+  if (c.balance_paid_on) return money(c.total_price);
+  return c.deposit_paid_on ? money(c.deposit) : 0;
+}
+
+/** What is still to be collected. */
+export function outstanding(c: Catering): number {
+  return c.status === 'cancelled' ? 0 : money(Math.max(0, c.total_price - received(c)));
+}
+
+/**
+ * Same colours as Cleaning Ideas:
+ * blue — planned, red — waiting for payment, orange — past and not yet confirmed,
+ * green — done and paid, gray — cancelled.
+ */
+export function presentation(c: Catering, today: string): { tone: Tone; label: string } {
+  if (c.status === 'cancelled') return { tone: 'gray', label: 'Отказан' };
+  if (c.status === 'done') return outstanding(c) > 0 ? { tone: 'red', label: 'Очаква плащане' } : { tone: 'green', label: 'Платен' };
+  if (c.event_date < today) return { tone: 'orange', label: 'За потвърждение' };
+  return { tone: 'blue', label: c.deposit_paid_on || c.deposit === 0 ? 'Планиран' : 'Планиран · без капаро' };
+}
+
+export function upcoming(caterings: Catering[], today: string, days: number): Catering[] {
+  const until = addDays(today, days);
+  return caterings
+    .filter((c) => c.status === 'planned' && c.event_date >= today && c.event_date <= until)
+    .sort((a, b) => (a.event_date + (a.event_time ?? '')).localeCompare(b.event_date + (b.event_time ?? '')));
+}
+
+export type MonthTotals = { month: string; revenue: number; received: number; costs: number; profit: number; count: number };
+
+/** Revenue is counted in the month of the event; costs in the month they were made. */
+export function monthTotals(caterings: Catering[], expenses: Expense[], month: string): MonthTotals {
+  const active = caterings.filter((c) => c.status !== 'cancelled' && c.event_date.startsWith(month));
+  const revenue = money(active.reduce((s, c) => s + c.total_price, 0));
+  const got = money(active.reduce((s, c) => s + received(c), 0));
+  const direct = active.reduce((s, c) => s + c.cost, 0);
+  const other = expenses.filter((e) => e.spent_on.startsWith(month)).reduce((s, e) => s + e.amount, 0);
+  const costs = money(direct + other);
+  return { month, revenue, received: got, costs, profit: money(revenue - costs), count: active.length };
+}
+
+export function yearTotals(caterings: Catering[], expenses: Expense[], year: number): MonthTotals[] {
+  return Array.from({ length: 12 }, (_, i) => monthTotals(caterings, expenses, `${year}-${String(i + 1).padStart(2, '0')}`));
+}
+
+export const monthNames = ['Януари', 'Февруари', 'Март', 'Април', 'Май', 'Юни', 'Юли', 'Август', 'Септември', 'Октомври', 'Ноември', 'Декември'];
+
+/** Monday-first calendar grid; empty cells are ''. */
+export function monthGrid(year: number, month: number): string[] {
+  const first = new Date(Date.UTC(year, month, 1));
+  const lead = (first.getUTCDay() + 6) % 7;
+  const days = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const cells: string[] = Array(lead).fill('');
+  for (let d = 1; d <= days; d++) cells.push(`${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`);
+  while (cells.length % 7) cells.push('');
+  return cells;
+}
+
+/** Form values → validated row. Throws a Bulgarian message on invalid input. */
+export function cateringFromForm(f: Record<string, string>, rawItems: {name: string; quantity: string; price: string}[] = []): Omit<Catering, 'id'> {
+  const items: Item[] = [];
+  for (const r of rawItems) {
+    if (!r.name.trim()) continue;
+    const quantity = r.quantity.trim() === '' ? 1 : Number(r.quantity.replace(',', '.'));
+    const price = r.price.trim() === '' ? null : Number(r.price.replace(',', '.'));
+    if (!Number.isFinite(quantity) || quantity <= 0 || (price !== null && (!Number.isFinite(price) || price < 0))) throw Error('Проверете количеството и цената на „' + r.name.trim() + '“.');
+    items.push({name: r.name.trim(), quantity, price: price === null ? null : money(price)});
+  }
+  const num = (v: string) => (v.trim() === '' ? null : Number(v.replace(',', '.')));
+  const name = f.client_name.trim();
+  if (!name) throw Error('Въведете клиент.');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(f.event_date)) throw Error('Изберете дата.');
+  const guests = num(f.guests);
+  const perGuest = num(f.price_per_guest);
+  let total = num(f.total_price);
+  if (total === null && guests !== null && perGuest !== null) total = money(guests * perGuest);
+  if (total === null && itemsTotal(items) > 0) total = itemsTotal(items);
+  const deposit = num(f.deposit) ?? 0;
+  const cost = num(f.cost) ?? 0;
+  for (const n of [guests, perGuest, total, deposit, cost]) if (n !== null && (!Number.isFinite(n) || n < 0)) throw Error('Проверете числата.');
+  if (guests !== null && !Number.isInteger(guests)) throw Error('Броят гости трябва да е цяло число.');
+  if ((total ?? 0) > 0 && deposit > (total ?? 0)) throw Error('Капарото е по-голямо от цената.');
+  return {
+    client_name: name,
+    client_phone: f.client_phone.trim(),
+    event_date: f.event_date,
+    event_time: f.event_time || null,
+    event_time_to: f.event_time && f.event_time_to ? f.event_time_to : null,
+    address: f.address.trim(),
+    guests,
+    price_per_guest: perGuest,
+    total_price: money(total ?? 0),
+    deposit: money(deposit),
+    deposit_paid_on: f.deposit_paid_on || null,
+    balance_paid_on: f.balance_paid_on || null,
+    cost: money(cost),
+    menu: f.menu.trim(),
+    items,
+    payment_method: (['cash', 'bank', 'card'].includes(f.payment_method) ? f.payment_method : '') as PaymentMethod,
+    notes: f.notes.trim(),
+    status: (['planned', 'done', 'cancelled'].includes(f.status) ? f.status : 'planned') as Status,
+  };
+}
