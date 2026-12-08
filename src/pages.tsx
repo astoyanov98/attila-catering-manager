@@ -231,7 +231,13 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
     catch (err) { setError((err as Error).message); setBusy(false); }
   };
   const itemSum = rawTotal(items);
-  const auto = f.guests && f.price_per_guest ? Number(f.guests) * Number(f.price_per_guest.replace(',', '.')) : itemSum > 0 ? itemSum : null;
+  const autoRaw = f.guests && f.price_per_guest ? Number(f.guests) * Number(f.price_per_guest.replace(',', '.')) : itemSum > 0 ? itemSum : null;
+  const auto = autoRaw !== null && Number.isFinite(autoRaw) && autoRaw > 0 ? autoRaw : null;
+  const [customPrice, setCustomPrice] = useState(() => !!f.total_price);
+  const [more, setMore] = useState(false);
+  const price = Number((f.total_price || '').replace(',', '.')) || (customPrice ? 0 : auto ?? 0);
+  const filled = [f.address && f.address, f.guests && f.guests + ' гости', Number(f.deposit) > 0 && 'капаро ' + f.deposit + ' €', f.payment_method && paymentLabels[f.payment_method as keyof typeof paymentLabels], Number(f.cost) > 0 && 'разходи ' + f.cost + ' €', f.notes && 'бележки'].filter(Boolean) as string[];
+  const setChannel = (ch: string) => setF({...f, channel: ch, client_name: !f.client_name || ['Елизиум', 'Ливингрум'].includes(f.client_name) ? (ch === 'elizium' ? 'Елизиум' : ch === 'livingroom' ? 'Ливингрум' : '') : f.client_name});
 
   if (c && !edit) {
     const state = presentation(c, today), rest = outstanding(c), got = received(c);
@@ -286,23 +292,47 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   return <Dialog title={c ? 'Редакция' : rq ? 'Потвърди заявка' : 'Нов кетъринг'} close={close}>
     {rq && <p className="muted small">Проверете данните от заявката и допълнете цената. След „Запази“ кетърингът влиза в календара{rq.email ? ', а клиентът получава имейл с потвърждение' : ''}.</p>}
     <form className="form" onSubmit={(e) => { e.preventDefault(); void save(f); }}>
-      <label className="field">Поръчката е от<select value={f.channel} onChange={(e) => { const ch = e.target.value; setF({...f, channel: ch, client_name: !f.client_name || ['Елизиум', 'Ливингрум'].includes(f.client_name) ? (ch === 'elizium' ? 'Елизиум' : ch === 'livingroom' ? 'Ливингрум' : f.client_name === 'Елизиум' || f.client_name === 'Ливингрум' ? '' : f.client_name) : f.client_name}); }}><option value="direct">Директен клиент</option><option value="elizium">Елизиум (17% комисионна)</option><option value="livingroom">Ливингрум (17% комисионна)</option></select></label>
-      <label className="field">Клиент<input required value={f.client_name} onChange={set('client_name')} placeholder="Име или фирма"/></label>
-      <label className="field">Телефон<input type="tel" value={f.client_phone} onChange={set('client_phone')}/></label>
-      <div className="form-row"><label className="field">Дата<input required type="date" value={f.event_date} onChange={set('event_date')}/></label><div className="field">Час<div className="time-range"><input type="time" aria-label="От" value={f.event_time} onChange={set('event_time')}/><span>–</span><input type="time" aria-label="До" value={f.event_time_to} onChange={set('event_time_to')}/></div></div></div>
-      <label className="field">Адрес / зала<input value={f.address} onChange={set('address')}/></label>
+      <div className="seg" role="radiogroup" aria-label="Поръчката е от">
+        {([['direct', 'Клиент'], ['elizium', 'Елизиум'], ['livingroom', 'Ливингрум']] as const).map(([ch, label]) => <button type="button" key={ch} role="radio" aria-checked={f.channel === ch} className={f.channel === ch ? 'on' : ''} onClick={() => setChannel(ch)}>{label}</button>)}
+      </div>
+      <div className="form-row keep"><label className="field">Клиент<input required value={f.client_name} onChange={set('client_name')} placeholder="Име или фирма"/></label><label className="field">Телефон<input type="tel" value={f.client_phone} onChange={set('client_phone')}/></label></div>
+      <div className="form-row keep"><label className="field">Дата<input required type="date" value={f.event_date} onChange={set('event_date')}/></label><label className="field">Час<input type="time" value={f.event_time} onChange={set('event_time')}/></label></div>
       <ItemsEditor products={data.products} items={items} setItems={setItems}/>
-      <div className="form-row"><label className="field">Брой гости<input inputMode="numeric" value={f.guests} onChange={set('guests')}/></label><label className="field">Цена на човек (€)<input inputMode="decimal" value={f.price_per_guest} onChange={set('price_per_guest')}/></label></div>
-      <label className="field">Обща цена (€){auto !== null && Number.isFinite(auto) && !f.total_price && <small className="auto-note">изчислява се сама</small>}<input inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder={auto !== null && Number.isFinite(auto) ? auto.toFixed(2) + ' (автоматично)' : ''}/></label>
-      {(() => { const price = Number((f.total_price || (auto ?? 0)).toString().replace(',', '.')) || 0; if (!price) return null; const products = price * 0.33, commission = f.channel === 'direct' ? 0 : price * 0.17; return <p className="cost-preview">Автоматично: продукти 33% = {eur(products)}{commission ? ` · комисионна 17% = ${eur(commission)}` : ''} · остава {eur(price - products - commission)}</p>; })()}
-      <div className="form-row"><label className="field">Капаро (€)<input inputMode="decimal" value={f.deposit} onChange={set('deposit')}/></label><label className="field">Капаро платено на<input type="date" value={f.deposit_paid_on} onChange={set('deposit_paid_on')}/></label></div>
-      <div className="form-row"><label className="field">Други разходи (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Персонал, транспорт…"/></label><label className="field">Платено изцяло на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
-      <label className="field">Описание (по избор)<textarea rows={2} value={f.menu} onChange={set('menu')}/></label>
-      <label className="field">Начин на плащане<select value={f.payment_method} onChange={set('payment_method')}><option value="">—</option><option value="bank">По банка</option><option value="cash">В брой</option><option value="card">С карта</option></select></label>
-      <label className="field">Бележки<textarea rows={2} value={f.notes} onChange={set('notes')}/></label>
-      {c && <label className="field">Състояние<select value={f.status} onChange={set('status')}><option value="planned">Планиран</option><option value="done">Изпълнен</option><option value="cancelled">Отказан</option></select></label>}
+
+      <div className="price-card">
+        <div className="price-main">
+          <span>Цена</span>
+          {customPrice || auto === null ? <input aria-label="Обща цена (€)" inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder="0,00 €" autoFocus={customPrice && !f.total_price}/> : <strong>{eur(auto)}</strong>}
+        </div>
+        {auto !== null && <button type="button" className="link quiet small" onClick={() => { if (customPrice) setF({...f, total_price: ''}); setCustomPrice(!customPrice); }}>{customPrice ? 'Смятай от артикулите (' + eur(auto) + ')' : 'Друга цена'}</button>}
+        {price > 0 && <div className="price-split">
+          <span>Продукти 33% <b>{eur(price * 0.33)}</b></span>
+          {f.channel !== 'direct' && <span>Комисионна 17% <b>{eur(price * 0.17)}</b></span>}
+          <span>Остава <b className="pos">{eur(price - price * 0.33 - (f.channel === 'direct' ? 0 : price * 0.17) - (Number(f.cost.replace(',', '.')) || 0))}</b></span>
+        </div>}
+        <button type="button" className={'paid-switch' + (f.balance_paid_on ? ' on' : '')} onClick={() => setF({...f, balance_paid_on: f.balance_paid_on ? '' : today, deposit_paid_on: f.balance_paid_on ? f.deposit_paid_on : f.deposit_paid_on || (Number(f.deposit) > 0 ? today : '')})}>
+          <span className="tick">{f.balance_paid_on ? '✓' : ''}</span>{f.balance_paid_on ? 'Платено · ' + bgDate(f.balance_paid_on) : 'Платено'}
+        </button>
+      </div>
+
+      <div className={'more-fields' + (more ? ' open' : '')}>
+        <button type="button" className="more-toggle" aria-expanded={more} onClick={() => setMore(!more)}>
+          <span><strong>Още детайли</strong><small>{filled.length ? filled.join(' · ') : 'Зала, гости, капаро, плащане, бележки'}</small></span>
+          <span className="chev" aria-hidden>{more ? '−' : '+'}</span>
+        </button>
+        {more && <div className="more-body">
+          <label className="field">Адрес / зала<input value={f.address} onChange={set('address')}/></label>
+          <div className="form-row keep"><label className="field">Час до<input type="time" value={f.event_time_to} onChange={set('event_time_to')}/></label><label className="field">Начин на плащане<select value={f.payment_method} onChange={set('payment_method')}><option value="">—</option><option value="bank">По банка</option><option value="cash">В брой</option><option value="card">С карта</option></select></label></div>
+          <div className="form-row keep"><label className="field">Гости<input inputMode="numeric" value={f.guests} onChange={set('guests')}/></label><label className="field">Цена на човек (€)<input inputMode="decimal" value={f.price_per_guest} onChange={set('price_per_guest')}/></label></div>
+          <div className="form-row keep"><label className="field">Капаро (€)<input inputMode="decimal" value={f.deposit} onChange={set('deposit')}/></label><label className="field">Капаро платено на<input type="date" value={f.deposit_paid_on} onChange={set('deposit_paid_on')}/></label></div>
+          <div className="form-row keep"><label className="field">Разходи (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Транспорт…"/></label><label className="field">Платено на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
+          <label className="field">Бележки<textarea rows={2} value={f.notes} onChange={set('notes')}/></label>
+          <label className="field">Описание<textarea rows={2} value={f.menu} onChange={set('menu')}/></label>
+          {c && <label className="field">Състояние<select value={f.status} onChange={set('status')}><option value="planned">Планиран</option><option value="done">Изпълнен</option><option value="cancelled">Отказан</option></select></label>}
+        </div>}
+      </div>
       {error && <p className="alert" role="alert">{error}</p>}
-      <div className="actions"><button type="button" className="outline" onClick={c ? () => setEdit(false) : close}>Отказ</button><button className="primary" disabled={busy}>{busy ? 'Запис…' : rq ? 'Потвърди и запази' : 'Запази'}</button></div>
+      <div className="actions sticky-actions"><button type="button" className="outline" onClick={c ? () => setEdit(false) : close}>Отказ</button><button className="primary" disabled={busy}>{busy ? 'Запис…' : rq ? 'Потвърди и запази' : 'Запази'}</button></div>
     </form>
   </Dialog>;
 }

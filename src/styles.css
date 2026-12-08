@@ -352,3 +352,40 @@ input:focus, select:focus, textarea:focus { outline: none; background: var(--hov
 .price-list li span:last-child { white-space: nowrap; font-size: 13px; }
 .pl-price { display: grid; justify-items: end; gap: 2px; white-space: nowrap; }
 .pl-price small { color: var(--muted); font-size: 12px; }
+
+/* Cleaner catering form */
+.form-row.keep { grid-template-columns: 1fr 1fr; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 13px; background: var(--canvas); }
+.seg button { padding: 9px 6px; border-radius: 10px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.seg button.on { background: var(--surface); color: var(--ink); box-shadow: 0 2px 8px rgba(0, 0, 0, .25); }
+.price-card { display: grid; gap: 8px; padding: 14px; border-radius: 14px; background: var(--cream); }
+.price-main { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.price-main > span { font-size: 13px; font-weight: 600; color: var(--muted); }
+.price-main strong { font-size: 24px; letter-spacing: -.02em; }
+.price-main input { max-width: 160px; text-align: right; font-size: 20px; font-weight: 700; background: var(--surface); }
+.price-card .link.small { justify-self: end; font-size: 12px; padding: 0; }
+.price-split { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 8px; }
+.price-split b { color: var(--ink); font-weight: 600; }
+.price-split b.pos { color: var(--green); }
+.paid-switch { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 11px; background: var(--surface); font-weight: 600; font-size: 14px; }
+.paid-switch .tick { width: 22px; height: 22px; border-radius: 7px; border: 2px solid var(--border); display: grid; place-items: center; font-size: 13px; }
+.paid-switch.on { color: var(--green); }
+.paid-switch.on .tick { background: var(--green); border-color: var(--green); color: #0d2a20; }
+.more-fields { border-radius: 14px; background: var(--cream); }
+.more-toggle { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 14px; text-align: left; }
+.more-toggle > span:first-child { display: grid; gap: 2px; min-width: 0; }
+.more-toggle strong { font-size: 14px; }
+.more-toggle small { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chev { width: 28px; height: 28px; flex: none; display: grid; place-items: center; border-radius: 9px; background: var(--surface); color: var(--brand); font-size: 18px; font-weight: 700; }
+.more-body { display: grid; gap: 12px; padding: 0 14px 14px; }
+.more-body input, .more-body select, .more-body textarea { background: var(--surface); }
+.sticky-actions { position: sticky; bottom: -1px; background: var(--surface); padding: 10px 0 2px; margin-top: 2px; z-index: 2; }
+@media (min-width: 600px) {
+  .picked li { grid-template-columns: minmax(0, 1fr) 92px auto 84px 28px; grid-template-areas: "name unit step total x"; align-items: center; gap: 10px; }
+  .pk-top, .pk-bottom { display: contents; }
+  .pk-top > :first-child { grid-area: name; padding-top: 0; }
+  .pk-top > button { grid-area: x; }
+  .pk-bottom > :first-child { grid-area: unit; }
+  .pk-bottom .stepper { grid-area: step; }
+  .pk-bottom .line-total { grid-area: total; }
+}

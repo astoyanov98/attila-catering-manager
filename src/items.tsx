@@ -15,7 +15,7 @@ export const rawTotal = (items: RawItem[]) =>
 export function ItemsEditor({products, items, setItems}: {products: Product[]; items: RawItem[]; setItems: (v: RawItem[]) => void}) {
   const active = useMemo(() => products.filter((p) => p.active), [products]);
   const categories = useMemo(() => [...new Set(active.map((p) => p.category))], [active]);
-  const [picker, setPicker] = useState(items.length === 0 && active.length > 0);
+  const [picker, setPicker] = useState(false);
   const [cat, setCat] = useState('');
   const [q, setQ] = useState('');
   const category = cat || categories[0] || '';
