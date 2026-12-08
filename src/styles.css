@@ -70,6 +70,8 @@ button:disabled { opacity: .5; cursor: default; }
 .top h1 { flex: 1; }
 .top .menu { display: none; }
 .content { padding: 8px 36px 48px; max-width: 1040px; display: grid; gap: 20px; }
+/* The calendar uses the full width of the screen. */
+.content:has(.calendar-layout) { max-width: none; }
 .bottom-nav, .scrim { display: none; }
 
 /* Cards */
@@ -109,7 +111,7 @@ button:disabled { opacity: .5; cursor: default; }
 .weekdays, .grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .weekdays span { font-size: 12px; color: var(--muted); padding: 6px; text-align: center; }
 .grid { gap: 4px; }
-.cell { min-height: 92px; border-radius: 10px; padding: 5px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; background: var(--cream); }
+.cell { min-height: 110px; border-radius: 10px; padding: 5px; display: flex; flex-direction: column; gap: 3px; cursor: pointer; min-width: 0; background: var(--cream); }
 .cell:hover { background: var(--hover); }
 .cell.empty { background: transparent; cursor: default; }
 .cell.chosen { box-shadow: inset 0 0 0 2px var(--brand); background: var(--hover); }
@@ -229,8 +231,9 @@ input:focus, select:focus, textarea:focus { outline: none; background: var(--hov
 .cell { background: transparent; border: 1px solid var(--border); }
 .cell.empty { border-color: transparent; }
 .weekdays span { text-transform: uppercase; font-size: 11px; letter-spacing: .08em; }
-.calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
-.event-cards { display: grid; gap: 12px; }
+.calendar-layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; align-items: start; }
+.event-cards { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.event-cards > h2, .event-cards > .empty-text { grid-column: 1 / -1; }
 .event-card { display: grid; grid-template-columns: auto 1fr; gap: 2px 12px; align-items: center; text-align: left; padding: 14px 16px; border-radius: 16px; color: #fff; box-shadow: var(--shadow); }
 .event-card.blue { background: var(--grad-blue); } .event-card.red { background: var(--grad-red); } .event-card.orange { background: var(--grad-orange); color: #2a1a05; }
 .event-card.green { background: var(--grad-green); color: #062a1d; } .event-card.gray { background: var(--grad-gray); }
@@ -238,7 +241,7 @@ input:focus, select:focus, textarea:focus { outline: none; background: var(--hov
 .event-card strong { font-size: 14px; text-transform: uppercase; letter-spacing: .03em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .event-card small { font-size: 12px; opacity: .9; }
 .event-cards h2 { margin-bottom: 2px; }
-@media (max-width: 1000px) { .calendar-layout { grid-template-columns: 1fr; } .event-cards { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); } }
+
 @media (max-width: 820px) {
   .chip { font-size: 0; padding: 0; height: 5px; }
   .cell { border: 0; background: var(--surface); }

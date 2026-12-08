@@ -101,14 +101,15 @@ export function CalendarPage({data, today, openCatering}: Props) {
       })}</div>
       <div className="legend"><span><i className="dot blue"/>Планиран</span><span><i className="dot red"/>Очаква плащане</span><span><i className="dot orange"/>За потвърждение</span><span><i className="dot green"/>Платен</span></div>
     </section>
-    <section className="panel"><div className="section-head"><h2>{longDate(selected)}</h2><button className="link" onClick={() => openCatering(null, selected)}>Добави</button></div>
-      {day.length ? day.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма кетъринги за тази дата.</Empty>}
-    </section>
-  </div>
   <aside className="event-cards"><h2>Предстоящи</h2>{cards.length ? cards.map((c) => <button key={c.id} className={'event-card ' + presentation(c, today).tone} onClick={() => openCatering(c)}>
     <span className="big">{Number(c.event_date.slice(8))}</span><strong>{c.client_name}</strong>
     <small>{longDate(c.event_date)}{c.event_time ? ' · ' + timeRange(c) : ''}</small>
   </button>) : <Empty>Няма предстоящи кетъринги.</Empty>}</aside>
+    <section className="panel"><div className="section-head"><h2>{longDate(selected)}</h2><button className="link" onClick={() => openCatering(null, selected)}>Добави</button></div>
+      {day.length ? day.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма кетъринги за тази дата.</Empty>}
+    </section>
+  </div>
+
   </div>;
 }
 
