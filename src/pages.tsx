@@ -225,38 +225,51 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   const auto = f.guests && f.price_per_guest ? Number(f.guests) * Number(f.price_per_guest.replace(',', '.')) : itemSum > 0 ? itemSum : null;
 
   if (c && !edit) {
-    const state = presentation(c, today), rest = outstanding(c);
+    const state = presentation(c, today), rest = outstanding(c), got = received(c);
     const extra = data.expenses.filter((e) => e.catering_id === c.id).reduce((sum, e) => sum + e.amount, 0);
     const costs = cateringCosts(c);
+    const profit = c.total_price - costs.total - extra;
+    const paid = c.status !== 'cancelled' && rest === 0 && c.total_price > 0;
     const quick = (patch: Record<string, string>) => void save({...f, ...patch});
     return <Dialog title={c.client_name} close={close}>
-      <div className={'status-banner ' + state.tone}>{state.label}</div>
-      <dl className="details">
-        <dt>Дата</dt><dd>{longDate(c.event_date)}{c.event_time ? ' · ' + timeRange(c) : ''}</dd>
-        {c.client_phone && <><dt>Телефон</dt><dd><a href={'tel:' + c.client_phone.replace(/\s/g, '')}>{c.client_phone}</a></dd></>}
-        {c.address && <><dt>Адрес</dt><dd><a href={'https://maps.google.com/?q=' + encodeURIComponent(c.address)} target="_blank" rel="noreferrer">{c.address}</a></dd></>}
-        {c.guests && <><dt>Гости</dt><dd>{c.guests}{c.price_per_guest !== null ? ' × ' + eur(c.price_per_guest) : ''}</dd></>}
-        <dt>Цена</dt><dd>{eur(c.total_price)}</dd>
-        <dt>Капаро</dt><dd>{eur(c.deposit)} {c.deposit > 0 && (c.deposit_paid_on ? '· платено на ' + bgDate(c.deposit_paid_on) : '· не е платено')}</dd>
-        {c.payment_method && <><dt>Плащане</dt><dd>{paymentLabels[c.payment_method]}</dd></>}
-        <dt>Получено</dt><dd>{eur(received(c))}{rest > 0 ? ' · остават ' + eur(rest) : ''}</dd>
-        <dt>Поръчка от</dt><dd>{channelLabels[c.channel ?? 'direct']}</dd>
-        <dt>Продукти ({Math.round(c.product_rate * 100)}%)</dt><dd>{eur(costs.products)}</dd>
-        {costs.commission > 0 && <><dt>Комисионна ({Math.round(c.commission_rate * 100)}%)</dt><dd>{eur(costs.commission)}</dd></>}
-        {costs.extra + extra > 0 && <><dt>Други разходи</dt><dd>{eur(costs.extra + extra)}</dd></>}
-        <dt>Печалба</dt><dd><strong>{eur(c.total_price - costs.total - extra)}</strong></dd>
-      </dl>
+      <div className="badges">
+        <span className={'pill-state ' + state.tone}>{state.label}</span>
+        <span className={'pill-state ' + (paid ? 'green' : got > 0 ? 'orange' : 'gray')}>{paid ? 'Платено' : got > 0 ? 'Платено частично' : 'Неплатено'}</span>
+        {c.channel && c.channel !== 'direct' && <span className="pill-state gray">{channelLabels[c.channel]}</span>}
+      </div>
+
+      <section className="info-grid">
+        <div><small>Дата</small><strong>{longDate(c.event_date)}</strong>{c.event_time && <span>{timeRange(c)}</span>}</div>
+        {c.address && <div><small>Адрес</small><a href={'https://maps.google.com/?q=' + encodeURIComponent(c.address)} target="_blank" rel="noreferrer">{c.address}</a></div>}
+        {c.client_phone && <div><small>Телефон</small><a href={'tel:' + c.client_phone.replace(/\s/g, '')}>{c.client_phone}</a></div>}
+        {c.guests && <div><small>Гости</small><strong>{c.guests}</strong>{c.price_per_guest !== null && <span>× {eur(c.price_per_guest)}</span>}</div>}
+        {c.payment_method && <div><small>Плащане</small><strong>{paymentLabels[c.payment_method]}</strong></div>}
+      </section>
+
+      <section className="money">
+        <div className="money-row"><span>Цена</span><strong>{eur(c.total_price)}</strong></div>
+        {c.deposit > 0 && <div className="money-row"><span>Капаро</span><span>{eur(c.deposit)} · {c.deposit_paid_on ? 'платено ' + bgDate(c.deposit_paid_on) : 'неплатено'}</span></div>}
+        <div className="money-row"><span>Получено</span><span>{eur(got)}{rest > 0 ? ' · остават ' + eur(rest) : c.balance_paid_on ? ' · ' + bgDate(c.balance_paid_on) : ''}</span></div>
+        <div className="money-row muted"><span>Продукти {Math.round(c.product_rate * 100)}%</span><span>− {eur(costs.products)}</span></div>
+        {costs.commission > 0 && <div className="money-row muted"><span>Комисионна {Math.round(c.commission_rate * 100)}%</span><span>− {eur(costs.commission)}</span></div>}
+        {costs.extra + extra > 0 && <div className="money-row muted"><span>Други разходи</span><span>− {eur(costs.extra + extra)}</span></div>}
+        <div className="money-row total"><span>Печалба</span><strong className={profit < 0 ? 'neg' : 'pos'}>{eur(profit)}</strong></div>
+      </section>
+
       {c.items.length > 0 && <div className="block"><h3>Съдържание</h3><ul className="items">{c.items.map((i, k) => <li key={k}><span>{i.name}</span><span className="muted">{i.quantity}{i.price !== null ? ' × ' + eur(i.price) : ''}</span></li>)}</ul></div>}
       {c.menu && <div className="block"><h3>Меню</h3><p className="pre">{c.menu}</p></div>}
       {c.notes && <div className="block"><h3>Бележки</h3><p className="pre">{c.notes}</p></div>}
       {error && <p className="alert" role="alert">{error}</p>}
-      <div className="quick">
-        {c.status === 'planned' && <button className="primary" disabled={busy} onClick={() => quick({status: 'done'})}>Изпълнен</button>}
-        {c.status === 'done' && <button className="outline" disabled={busy} onClick={() => { if (confirm('Да върна ли кетъринга като неизпълнен?')) quick({status: 'planned'}); }}>Отмени „Изпълнен“</button>}
-        {c.deposit > 0 && !c.deposit_paid_on && c.status !== 'cancelled' && <button className="outline" disabled={busy} onClick={() => quick({deposit_paid_on: today})}>Капарото е платено</button>}
-        {rest > 0 && <button className="primary" disabled={busy} onClick={() => quick({balance_paid_on: today, deposit_paid_on: f.deposit_paid_on || today})}>Платено изцяло</button>}
-        {c.balance_paid_on && <button className="outline" disabled={busy} onClick={() => { if (confirm('Да отменя ли плащането?')) quick({balance_paid_on: ''}); }}>Отмени плащането</button>}
-      </div>
+
+      {c.status !== 'cancelled' && <div className="toggles">
+        <button className={'toggle' + (c.status === 'done' ? ' on' : '')} disabled={busy} onClick={() => { if (c.status === 'done') { if (confirm('Да върна ли кетъринга като неизпълнен?')) quick({status: 'planned'}); } else quick({status: 'done'}); }}>
+          <span className="tick">{c.status === 'done' ? '✓' : ''}</span><span><strong>Изпълнен</strong><small>{c.status === 'done' ? 'Натисни, за да отмениш' : 'Отбележи след събитието'}</small></span>
+        </button>
+        <button className={'toggle' + (paid ? ' on' : '')} disabled={busy || c.total_price <= 0} onClick={() => { if (paid) { if (confirm('Да отменя ли плащането?')) quick({balance_paid_on: '', deposit_paid_on: ''}); } else quick({balance_paid_on: today, deposit_paid_on: f.deposit_paid_on || (c.deposit > 0 ? today : '')}); }}>
+          <span className="tick">{paid ? '✓' : ''}</span><span><strong>Платено</strong><small>{paid ? 'Натисни, за да отмениш' : 'Може и предварително'}</small></span>
+        </button>
+        {c.deposit > 0 && !c.deposit_paid_on && !paid && <button className="link" disabled={busy} onClick={() => quick({deposit_paid_on: today})}>Само капарото е платено</button>}
+      </div>}
       <div className="actions"><button className="danger" disabled={busy} onClick={async () => { if (confirm('Да изтрия ли кетъринга?')) { await data.deleteCatering(c.id); close(); } }}>Изтрий</button><button className="outline" onClick={() => setEdit(true)}>Редактирай</button></div>
     </Dialog>;
   }

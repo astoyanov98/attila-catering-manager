@@ -116,6 +116,7 @@ export function presentation(c: Catering, today: string): { tone: Tone; label: s
   if (c.status === 'cancelled') return { tone: 'gray', label: 'Отказан' };
   if (c.status === 'done') return outstanding(c) > 0 ? { tone: 'red', label: 'Очаква плащане' } : { tone: 'green', label: 'Платен' };
   if (c.event_date < today) return { tone: 'orange', label: 'За потвърждение' };
+  if (c.total_price > 0 && outstanding(c) === 0) return { tone: 'blue', label: 'Планиран · платен' };
   return { tone: 'blue', label: c.deposit_paid_on || c.deposit === 0 ? 'Планиран' : 'Планиран · без капаро' };
 }
 
