@@ -2,6 +2,12 @@ export type Status = 'planned' | 'done' | 'cancelled';
 
 export type Item = {name: string; quantity: number; price: number | null};
 export type PaymentMethod = '' | 'cash' | 'bank' | 'card';
+export type Channel = 'direct' | 'elizium' | 'livingroom';
+export const channelLabels: Record<Channel, string> = {direct: 'Директен клиент', elizium: 'Елизиум', livingroom: 'Ливингрум'};
+/** Products are 33% of the price; Елизиум and Ливингрум also take a 17% commission. */
+export const PRODUCT_RATE = 0.33;
+export const COMMISSION_RATE = 0.17;
+export const commissionFor = (channel: Channel) => (channel === 'direct' ? 0 : COMMISSION_RATE);
 export const paymentLabels: Record<PaymentMethod, string> = {'': '—', cash: 'В брой', bank: 'По банка', card: 'С карта'};
 
 export type Catering = {
@@ -22,9 +28,20 @@ export type Catering = {
   menu: string;
   items: Item[];
   payment_method: PaymentMethod;
+  channel: Channel;
+  product_rate: number;
+  commission_rate: number;
   notes: string;
   status: Status;
 };
+
+/** Automatic cost of a catering: products + partner commission + any extra cost entered by hand. */
+export function cateringCosts(c: Pick<Catering, 'total_price' | 'product_rate' | 'commission_rate' | 'cost'>) {
+  const products = money(c.total_price * (c.product_rate ?? PRODUCT_RATE));
+  const commission = money(c.total_price * (c.commission_rate ?? 0));
+  const extra = money(c.cost ?? 0);
+  return {products, commission, extra, total: money(products + commission + extra)};
+}
 
 export const itemsTotal = (items: Item[]) => money(items.reduce((s, i) => s + (i.price ?? 0) * i.quantity, 0));
 export const timeRange = (c: Pick<Catering, 'event_time' | 'event_time_to'>) =>
@@ -52,6 +69,7 @@ export type Request = {
   subject: string;
   message: string;
   status: 'new' | 'confirmed' | 'declined';
+  channel: Channel;
   catering_id: string | null;
   confirmation_sent_at: string | null;
   created_at: string;
@@ -115,7 +133,7 @@ export function monthTotals(caterings: Catering[], expenses: Expense[], month: s
   const active = caterings.filter((c) => c.status !== 'cancelled' && c.event_date.startsWith(month));
   const revenue = money(active.reduce((s, c) => s + c.total_price, 0));
   const got = money(active.reduce((s, c) => s + received(c), 0));
-  const direct = active.reduce((s, c) => s + c.cost, 0);
+  const direct = active.reduce((s, c) => s + cateringCosts(c).total, 0);
   const other = expenses.filter((e) => e.spent_on.startsWith(month)).reduce((s, e) => s + e.amount, 0);
   const costs = money(direct + other);
   return { month, revenue, received: got, costs, profit: money(revenue - costs), count: active.length };
@@ -179,6 +197,9 @@ export function cateringFromForm(f: Record<string, string>, rawItems: {name: str
     menu: f.menu.trim(),
     items,
     payment_method: (['cash', 'bank', 'card'].includes(f.payment_method) ? f.payment_method : '') as PaymentMethod,
+    channel: (['elizium', 'livingroom'].includes(f.channel) ? f.channel : 'direct') as Channel,
+    product_rate: PRODUCT_RATE,
+    commission_rate: commissionFor((['elizium', 'livingroom'].includes(f.channel) ? f.channel : 'direct') as Channel),
     notes: f.notes.trim(),
     status: (['planned', 'done', 'cancelled'].includes(f.status) ? f.status : 'planned') as Status,
   };

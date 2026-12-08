@@ -115,3 +115,20 @@ grant execute on function public.catering_push_claim() to service_role;
 -- Trigger functions are not meant to be called through the API.
 revoke all on function public.catering_notify_request() from public, anon, authenticated;
 revoke all on function public.catering_touch_updated_at() from public, anon, authenticated;
+
+-- Where a request came from (guessed; the admin can change it when confirming).
+alter table public.catering_requests add column if not exists channel text not null default 'direct' check (channel in ('direct', 'elizium', 'livingroom'));
+create or replace function public.catering_guess_channel() returns trigger
+language plpgsql set search_path = '' as $$
+declare t text := lower(coalesce(new.client_name,'') || ' ' || coalesce(new.email,'') || ' ' || coalesce(new.subject,'') || ' ' || coalesce(new.message,''));
+begin
+  if new.channel = 'direct' then
+    if t ~ '(елизиум|elizium|elysium|elizyum)' then new.channel := 'elizium';
+    elsif t ~ '(ливинг|living ?room|livingroom)' then new.channel := 'livingroom';
+    end if;
+  end if;
+  return new;
+end $$;
+revoke all on function public.catering_guess_channel() from public, anon, authenticated;
+drop trigger if exists catering_requests_channel on public.catering_requests;
+create trigger catering_requests_channel before insert on public.catering_requests for each row execute function public.catering_guess_channel();

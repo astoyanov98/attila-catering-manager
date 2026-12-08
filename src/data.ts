@@ -27,7 +27,7 @@ export function useData(enabled: boolean) {
     if (!r.error) setRequests(r.data as Request[]);
     if (c.error || e.error) setError('Данните не се заредиха. Проверете връзката и опитайте отново.');
     else {
-      setCaterings((c.data as Catering[]).map((r) => numeric(r, ['guests', 'price_per_guest', 'total_price', 'deposit', 'cost'])));
+      setCaterings((c.data as Catering[]).map((r) => numeric(r, ['guests', 'price_per_guest', 'total_price', 'deposit', 'cost', 'product_rate', 'commission_rate'])));
       setExpenses((e.data as Expense[]).map((r) => numeric(r, ['amount'])));
     }
     setLoading(false);

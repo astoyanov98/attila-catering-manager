@@ -264,3 +264,4 @@ input:focus, select:focus, textarea:focus { outline: none; background: var(--hov
 .request-actions .primary { padding: 8px 16px; }
 .request-actions .outline { padding: 7px 14px; }
 @media (max-width: 820px) { .request-body, .request-actions { margin-left: 0; } }
+.cost-preview { margin: -4px 0 2px; font-size: 13px; color: var(--muted); background: var(--cream); border-radius: 10px; padding: 8px 12px; }

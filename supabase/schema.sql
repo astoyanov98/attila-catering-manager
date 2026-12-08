@@ -46,6 +46,9 @@ create table if not exists public.caterings (
 alter table public.caterings add column if not exists event_time_to time;
 alter table public.caterings add column if not exists items jsonb not null default '[]'::jsonb;
 alter table public.caterings add column if not exists payment_method text not null default '';
+alter table public.caterings add column if not exists channel text not null default 'direct' check (channel in ('direct', 'elizium', 'livingroom'));
+alter table public.caterings add column if not exists product_rate numeric(5,4) not null default 0.33 check (product_rate between 0 and 1);
+alter table public.caterings add column if not exists commission_rate numeric(5,4) not null default 0 check (commission_rate between 0 and 1);
 create index if not exists caterings_event_date_idx on public.caterings(event_date);
 
 create table if not exists public.catering_expenses (

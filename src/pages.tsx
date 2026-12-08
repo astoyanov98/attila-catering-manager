@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Data} from './data';
 import type {Page} from './App';
 import {
-  bgDate, cateringFromForm, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
+  bgDate, cateringCosts, cateringFromForm, channelLabels, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
   type Catering, type Expense, type Request,
 } from './model';
 import {PushSettings} from './push';
@@ -53,7 +53,7 @@ export function Home({data, today, openCatering, confirmRequest, go}: Props) {
 
 function RequestRow({r, confirm, decline}: {r: Request; confirm: () => void; decline?: () => void}) {
   const [open, setOpen] = useState(false);
-  const when = [r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : ''].filter(Boolean).join(' · ');
+  const when = [r.channel && r.channel !== 'direct' ? channelLabels[r.channel] : '', r.event_date ? longDate(r.event_date) : 'Без дата', r.event_time ? r.event_time.slice(0, 5) : '', r.guests ? r.guests + ' гости' : ''].filter(Boolean).join(' · ');
   return <div className="request">
     <button className="row" onClick={() => setOpen((v) => !v)}>
       <span className="req-icon"><Icon name={r.source === 'email' ? 'mail' : 'globe'} size={18}/></span>
@@ -206,6 +206,7 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
     address: c?.address ?? rq?.address ?? '', guests: s(c?.guests ?? rq?.guests), price_per_guest: s(c?.price_per_guest), total_price: c ? String(c.total_price) : '', deposit: c ? String(c.deposit) : '',
     deposit_paid_on: c?.deposit_paid_on ?? '', balance_paid_on: c?.balance_paid_on ?? '', cost: c ? String(c.cost) : '', menu: c?.menu ?? '', notes: c?.notes ?? (rq ? [rq.email && 'Имейл: ' + rq.email, rq.message].filter(Boolean).join('\n') : ''), status: c?.status ?? 'planned',
     event_time_to: c?.event_time_to?.slice(0, 5) ?? '', payment_method: c?.payment_method ?? '',
+    channel: c?.channel ?? rq?.channel ?? 'direct',
   });
   const [items, setItems] = useState(() => (c?.items ?? []).map((i) => ({name: i.name, quantity: String(i.quantity), price: i.price === null ? '' : String(i.price)})));
   const setItem = (i: number, k: 'name' | 'quantity' | 'price', v: string) => setItems(items.map((it, j) => (j === i ? {...it, [k]: v} : it)));
@@ -226,6 +227,7 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   if (c && !edit) {
     const state = presentation(c, today), rest = outstanding(c);
     const extra = data.expenses.filter((e) => e.catering_id === c.id).reduce((sum, e) => sum + e.amount, 0);
+    const costs = cateringCosts(c);
     const quick = (patch: Record<string, string>) => void save({...f, ...patch});
     return <Dialog title={c.client_name} close={close}>
       <div className={'status-banner ' + state.tone}>{state.label}</div>
@@ -238,8 +240,11 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
         <dt>Капаро</dt><dd>{eur(c.deposit)} {c.deposit > 0 && (c.deposit_paid_on ? '· платено на ' + bgDate(c.deposit_paid_on) : '· не е платено')}</dd>
         {c.payment_method && <><dt>Плащане</dt><dd>{paymentLabels[c.payment_method]}</dd></>}
         <dt>Получено</dt><dd>{eur(received(c))}{rest > 0 ? ' · остават ' + eur(rest) : ''}</dd>
-        <dt>Разход</dt><dd>{eur(c.cost + extra)}</dd>
-        <dt>Печалба</dt><dd><strong>{eur(c.total_price - c.cost - extra)}</strong></dd>
+        <dt>Поръчка от</dt><dd>{channelLabels[c.channel ?? 'direct']}</dd>
+        <dt>Продукти ({Math.round(c.product_rate * 100)}%)</dt><dd>{eur(costs.products)}</dd>
+        {costs.commission > 0 && <><dt>Комисионна ({Math.round(c.commission_rate * 100)}%)</dt><dd>{eur(costs.commission)}</dd></>}
+        {costs.extra + extra > 0 && <><dt>Други разходи</dt><dd>{eur(costs.extra + extra)}</dd></>}
+        <dt>Печалба</dt><dd><strong>{eur(c.total_price - costs.total - extra)}</strong></dd>
       </dl>
       {c.items.length > 0 && <div className="block"><h3>Съдържание</h3><ul className="items">{c.items.map((i, k) => <li key={k}><span>{i.name}</span><span className="muted">{i.quantity}{i.price !== null ? ' × ' + eur(i.price) : ''}</span></li>)}</ul></div>}
       {c.menu && <div className="block"><h3>Меню</h3><p className="pre">{c.menu}</p></div>}
@@ -259,14 +264,16 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
   return <Dialog title={c ? 'Редакция' : rq ? 'Потвърди заявка' : 'Нов кетъринг'} close={close}>
     {rq && <p className="muted small">Проверете данните от заявката и допълнете цената. След „Запази“ кетърингът влиза в календара{rq.email ? ', а клиентът получава имейл с потвърждение' : ''}.</p>}
     <form className="form" onSubmit={(e) => { e.preventDefault(); void save(f); }}>
+      <label className="field">Поръчката е от<select value={f.channel} onChange={(e) => { const ch = e.target.value; setF({...f, channel: ch, client_name: !f.client_name || ['Елизиум', 'Ливингрум'].includes(f.client_name) ? (ch === 'elizium' ? 'Елизиум' : ch === 'livingroom' ? 'Ливингрум' : f.client_name === 'Елизиум' || f.client_name === 'Ливингрум' ? '' : f.client_name) : f.client_name}); }}><option value="direct">Директен клиент</option><option value="elizium">Елизиум (17% комисионна)</option><option value="livingroom">Ливингрум (17% комисионна)</option></select></label>
       <label className="field">Клиент<input required value={f.client_name} onChange={set('client_name')} placeholder="Име или фирма"/></label>
       <label className="field">Телефон<input type="tel" value={f.client_phone} onChange={set('client_phone')}/></label>
       <div className="form-row"><label className="field">Дата<input required type="date" value={f.event_date} onChange={set('event_date')}/></label><div className="field">Час<div className="time-range"><input type="time" aria-label="От" value={f.event_time} onChange={set('event_time')}/><span>–</span><input type="time" aria-label="До" value={f.event_time_to} onChange={set('event_time_to')}/></div></div></div>
       <label className="field">Адрес на събитието<input value={f.address} onChange={set('address')}/></label>
       <div className="form-row"><label className="field">Брой гости<input inputMode="numeric" value={f.guests} onChange={set('guests')}/></label><label className="field">Цена на човек (€)<input inputMode="decimal" value={f.price_per_guest} onChange={set('price_per_guest')}/></label></div>
       <label className="field">Обща цена (€)<input inputMode="decimal" value={f.total_price} onChange={set('total_price')} placeholder={auto !== null && Number.isFinite(auto) ? 'Автоматично: ' + auto.toFixed(2) : ''}/></label>
+      {(() => { const price = Number((f.total_price || (auto ?? 0)).toString().replace(',', '.')) || 0; if (!price) return null; const products = price * 0.33, commission = f.channel === 'direct' ? 0 : price * 0.17; return <p className="cost-preview">Автоматично: продукти 33% = {eur(products)}{commission ? ` · комисионна 17% = ${eur(commission)}` : ''} · остава {eur(price - products - commission)}</p>; })()}
       <div className="form-row"><label className="field">Капаро (€)<input inputMode="decimal" value={f.deposit} onChange={set('deposit')}/></label><label className="field">Капаро платено на<input type="date" value={f.deposit_paid_on} onChange={set('deposit_paid_on')}/></label></div>
-      <div className="form-row"><label className="field">Разход за кетъринга (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Продукти, персонал…"/></label><label className="field">Платено изцяло на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
+      <div className="form-row"><label className="field">Други разходи (€)<input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="Персонал, транспорт…"/></label><label className="field">Платено изцяло на<input type="date" value={f.balance_paid_on} onChange={set('balance_paid_on')}/></label></div>
       <fieldset className="items-edit"><legend>Какво съдържа кетърингът</legend>
         {items.map((it, i) => <div className="item-row" key={i}>
           <input aria-label="Позиция" placeholder="Напр. мини сандвичи" value={it.name} onChange={(e) => setItem(i, 'name', e.target.value)}/>
