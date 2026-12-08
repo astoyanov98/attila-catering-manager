@@ -30,7 +30,7 @@ export function App() {
   }, []);
   useEffect(() => {
     if (!supabase || !session) { setAdmin(undefined); return; }
-    void supabase.rpc('is_admin').then(({data, error}) => setAdmin(!error && data === true));
+    void supabase.rpc('catering_is_admin').then(({data, error}) => setAdmin(!error && data === true));
   }, [session]);
 
   if (!supabase) return <Setup/>;

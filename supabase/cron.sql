@@ -1,6 +1,6 @@
 -- Пуска изпращането на напомнянията на всеки 5 минути.
 -- Преди това: Database → Extensions → включете pg_cron и pg_net.
--- Заменете YOUR-PROJECT и ВАШИЯТ-CRON-SECRET (същият като PUSH_CRON_SECRET във функцията).
+-- Заменете YOUR-PROJECT и ВАШИЯТ-CRON-SECRET (същият като CATERING_PUSH_CRON_SECRET във функцията).
 select vault.create_secret('ВАШИЯТ-CRON-SECRET', 'catering_push_cron_secret');
 
 select cron.schedule('catering-reminders', '*/5 * * * *', $job$

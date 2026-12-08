@@ -23,19 +23,19 @@ function normalise(body: Record<string, any>): Mail {
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response(null, {status: 405});
   // The secret is in the webhook URL: .../inbound-email?secret=...
-  const expected = new TextEncoder().encode(Deno.env.get('INBOUND_EMAIL_SECRET') ?? '');
+  const expected = new TextEncoder().encode(Deno.env.get('CATERING_INBOUND_EMAIL_SECRET') ?? '');
   const provided = new TextEncoder().encode(new URL(request.url).searchParams.get('secret') ?? '');
   if (expected.length < 24 || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return new Response(null, {status: 401});
   try {
     const mail = normalise(await request.json());
     if (!mail.from && !mail.text) return Response.json({ignored: true});
     // Our own confirmation emails and automatic replies are not requests.
-    const own = (Deno.env.get('EMAIL_FROM') ?? '').toLowerCase();
+    const own = (Deno.env.get('CATERING_EMAIL_FROM') ?? '').toLowerCase();
     if ((own && own.includes(mail.from)) || /mailer-daemon|no-?reply|postmaster/.test(mail.from)) return Response.json({ignored: true});
     const today = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Sofia', year: 'numeric', month: '2-digit', day: '2-digit'}).format(new Date());
     const parsed = parseRequest(mail.subject + '\n' + mail.text, today);
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false}});
-    const r = await db.from('requests').upsert({
+    const r = await db.from('catering_requests').upsert({
       source: 'email', client_name: (mail.name || mail.from).slice(0, 200), email: mail.from.slice(0, 254), phone: parsed.phone.slice(0, 50),
       event_date: parsed.date, event_time: parsed.time, guests: parsed.guests, subject: mail.subject.slice(0, 300), message: mail.text.slice(0, 10000),
       email_message_id: mail.messageId ? mail.messageId.slice(0, 500) : null,

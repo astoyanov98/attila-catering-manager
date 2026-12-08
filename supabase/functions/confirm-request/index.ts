@@ -15,9 +15,9 @@ Deno.serve(async (request) => {
     // Act as the caller: RLS only lets the admin read the request.
     const user = createClient(url, Deno.env.get('SUPABASE_ANON_KEY')!, {global: {headers: {Authorization: request.headers.get('Authorization') ?? ''}}, auth: {persistSession: false}});
     const {requestId} = await request.json();
-    const admin = await user.rpc('is_admin');
+    const admin = await user.rpc('catering_is_admin');
     if (admin.error || admin.data !== true) return reply({error: 'FORBIDDEN'}, 403);
-    const r = await user.from('requests').select('id,email,client_name,status,confirmation_sent_at,catering_id').eq('id', requestId).single();
+    const r = await user.from('catering_requests').select('id,email,client_name,status,confirmation_sent_at,catering_id').eq('id', requestId).single();
     if (r.error || !r.data) return reply({error: 'NOT_FOUND'}, 404);
     const req = r.data;
     if (req.status !== 'confirmed' || !req.catering_id) return reply({error: 'NOT_CONFIRMED'}, 409);
@@ -43,9 +43,9 @@ Deno.serve(async (request) => {
     ];
     const res = await fetch('https://api.resend.com/emails', {
       method: 'POST',
-      headers: {Authorization: 'Bearer ' + Deno.env.get('RESEND_API_KEY'), 'Content-Type': 'application/json', 'Idempotency-Key': 'attila-confirm/' + req.id},
+      headers: {Authorization: 'Bearer ' + Deno.env.get('CATERING_RESEND_API_KEY'), 'Content-Type': 'application/json', 'Idempotency-Key': 'attila-confirm/' + req.id},
       body: JSON.stringify({
-        from: Deno.env.get('EMAIL_FROM'), to: [req.email], reply_to: Deno.env.get('EMAIL_REPLY_TO') || undefined,
+        from: Deno.env.get('CATERING_EMAIL_FROM'), to: [req.email], reply_to: Deno.env.get('CATERING_EMAIL_REPLY_TO') || undefined,
         subject: 'Потвърждение на кетъринг — ' + bgDate(cat.event_date),
         text: lines.join('\n'),
         html: '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#2a2a2a">' + lines.map((l) => (l ? esc(l) : '&nbsp;')).join('<br>') + '</div>',
@@ -53,7 +53,7 @@ Deno.serve(async (request) => {
       signal: AbortSignal.timeout(15000),
     });
     if (!res.ok) return reply({error: 'EMAIL_FAILED'}, 502);
-    await user.from('requests').update({confirmation_sent_at: new Date().toISOString()}).eq('id', req.id);
+    await user.from('catering_requests').update({confirmation_sent_at: new Date().toISOString()}).eq('id', req.id);
     return reply({sent: true});
   } catch {
     return reply({error: 'FAILED'}, 500);

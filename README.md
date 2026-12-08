@@ -18,13 +18,16 @@
 
 ### 1. Supabase
 
-1. Създайте нов проект на https://supabase.com (регион Frankfurt).
+Приложението може да е в отделен проект или в съществуващ проект (например този на Cleaning Ideas). Всички таблици, функции и ключове на кетъринга започват с `catering_` и не пипат нищо друго в базата. Тайните ключове на функциите също са с представка `CATERING_`.
+
+
+1. Отворете проекта (или създайте нов на https://supabase.com, регион Frankfurt).
 2. **SQL Editor**: изпълнете по ред `supabase/schema.sql`, `supabase/push.sql` и `supabase/requests.sql`. Кетърингите за декември са в отделен файл извън репото, за да не са публични.
 3. **Authentication → Providers → Email**: изключете „Allow new users to sign up“.
 4. **Authentication → Users → Add user**: създайте администратора с имейл и парола и сложете отметка на „Auto Confirm User“.
 5. **SQL Editor**: направете го администратор, като замените имейла:
    ```sql
-   insert into public.admins(user_id) select id from auth.users where email = 'ВАШИЯТ@ИМЕЙЛ';
+   insert into public.catering_admins(user_id) select id from auth.users where email = 'ВАШИЯТ@ИМЕЙЛ';
    ```
 
 ### 2. Vercel
@@ -49,7 +52,7 @@
    supabase functions deploy catering-reminders --no-verify-jwt
    ```
 3. Сложете стойността от `.private-push/public.env` във Vercel като `VITE_PUSH_VAPID_PUBLIC_KEY` и деплойнете отново.
-4. **Database → Extensions**: включете `pg_cron` и `pg_net`. После в `supabase/cron.sql` заменете `YOUR-PROJECT` и `ВАШИЯТ-CRON-SECRET` (стойността на `PUSH_CRON_SECRET` от `server.env`) и изпълнете файла в SQL Editor.
+4. **Database → Extensions**: включете `pg_cron` и `pg_net`. После в `supabase/cron.sql` заменете `YOUR-PROJECT` и `ВАШИЯТ-CRON-SECRET` (стойността на `CATERING_PUSH_CRON_SECRET` от `server.env`) и изпълнете файла в SQL Editor.
 5. На телефона: отворете сайта. На iPhone първо „Сподели“ → „Добави към началния екран“ и отворете приложението от иконата. После **Настройки → Включи известията → Тестово известие**.
 
 ### 4. Заявки от сайта и от имейл
@@ -60,13 +63,13 @@
 
 **Имейл с потвърждение до клиента** (Resend, както при MenuPix):
 ```sh
-supabase secrets set RESEND_API_KEY=re_... EMAIL_FROM="Attila Catering <office@ВАШИЯ-ДОМЕЙН>" EMAIL_REPLY_TO=ВАШАТА@ПОЩА
+supabase secrets set CATERING_RESEND_API_KEY=re_... CATERING_EMAIL_FROM="Attila Catering <office@ВАШИЯ-ДОМЕЙН>" CATERING_EMAIL_REPLY_TO=ВАШАТА@ПОЩА
 supabase functions deploy confirm-request
 ```
-Домейнът в `EMAIL_FROM` трябва да е потвърден в Resend.
+Домейнът в `CATERING_EMAIL_FROM` трябва да е потвърден в Resend.
 
 **Писма, които клиентите пращат директно:**
-1. Направете тайна: `openssl rand -base64 32`, после `supabase secrets set INBOUND_EMAIL_SECRET=...`.
+1. Направете тайна: `openssl rand -base64 32`, после `supabase secrets set CATERING_INBOUND_EMAIL_SECRET=...`.
 2. `supabase functions deploy inbound-email --no-verify-jwt`
 3. В Postmark (Inbound Stream) или Resend (Receiving) задайте webhook адрес:
    `https://ВАШИЯТ-PROJECT.supabase.co/functions/v1/inbound-email?secret=ТАЙНАТА`
@@ -83,4 +86,4 @@ npm run dev
 npm test                     # тестове на сметките и статусите
 ```
 
-`supabase/` съдържа SQL схемата, известията и Edge функцията. Достъпът до таблиците е защитен с RLS: само потребител от `public.admins` може да чете и пише.
+`supabase/` съдържа SQL схемата, известията и Edge функцията. Достъпът до таблиците е защитен с RLS: само потребител от `public.catering_admins` може да чете и пише.

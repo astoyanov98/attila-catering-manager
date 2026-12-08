@@ -10,6 +10,6 @@ const pub = publicKey.export({format: 'jwk'}), priv = privateKey.export({format:
 const raw = Buffer.concat([Buffer.from([4]), Buffer.from(pub.x, 'base64url'), Buffer.from(pub.y, 'base64url')]).toString('base64url');
 const secret = randomBytes(32).toString('base64url');
 mkdirSync('.private-push', {recursive: true, mode: 0o700});
-writeFileSync('.private-push/server.env', `PUSH_VAPID_PUBLIC_KEY=${raw}\nPUSH_VAPID_PRIVATE_KEY=${priv.d}\nPUSH_VAPID_SUBJECT=mailto:${email}\nPUSH_CRON_SECRET=${secret}\n`, {mode: 0o600});
+writeFileSync('.private-push/server.env', `CATERING_PUSH_VAPID_PUBLIC_KEY=${raw}\nCATERING_PUSH_VAPID_PRIVATE_KEY=${priv.d}\nCATERING_PUSH_VAPID_SUBJECT=mailto:${email}\nCATERING_PUSH_CRON_SECRET=${secret}\n`, {mode: 0o600});
 writeFileSync('.private-push/public.env', `VITE_PUSH_VAPID_PUBLIC_KEY=${raw}\n`);
 console.log('Записано в .private-push/server.env (тайно) и .private-push/public.env (за Vercel).');

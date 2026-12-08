@@ -27,15 +27,15 @@ function allowed(endpoint: string) {
 
 Deno.serve(async (request) => {
   if (request.method !== 'POST') return new Response(null, {status: 405});
-  const expected = new TextEncoder().encode(Deno.env.get('PUSH_CRON_SECRET') ?? '');
+  const expected = new TextEncoder().encode(Deno.env.get('CATERING_PUSH_CRON_SECRET') ?? '');
   const provided = new TextEncoder().encode(request.headers.get('x-push-cron-secret') ?? '');
   if (expected.length < 32 || expected.length !== provided.length || !timingSafeEqual(expected, provided)) return new Response(null, {status: 401});
   try {
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {auth: {persistSession: false, autoRefreshToken: false}});
-    webpush.setVapidDetails(Deno.env.get('PUSH_VAPID_SUBJECT')!, Deno.env.get('PUSH_VAPID_PUBLIC_KEY')!, Deno.env.get('PUSH_VAPID_PRIVATE_KEY')!);
+    webpush.setVapidDetails(Deno.env.get('CATERING_PUSH_VAPID_SUBJECT')!, Deno.env.get('CATERING_PUSH_VAPID_PUBLIC_KEY')!, Deno.env.get('CATERING_PUSH_VAPID_PRIVATE_KEY')!);
     const call = async (name: string, args?: Record<string, unknown>) => { const r = await db.rpc(name, args); if (r.error) throw Error(name); return r.data; };
-    await call('push_enqueue');
-    const rows = (await call('push_claim')) as Row[];
+    await call('catering_push_enqueue');
+    const rows = (await call('catering_push_claim')) as Row[];
     let sent = 0, failed = 0;
     await Promise.all(rows.map(async (row) => {
       let code = 400;
@@ -45,7 +45,7 @@ Deno.serve(async (request) => {
           code = r.statusCode;
         } catch (e) { code = (e as {statusCode?: number}).statusCode ?? 0; }
       }
-      await call('push_finish', {p_id: row.id, p_code: code});
+      await call('catering_push_finish', {p_id: row.id, p_code: code});
       if (code >= 200 && code < 300) sent++; else failed++;
     }));
     return Response.json({claimed: rows.length, sent, failed});

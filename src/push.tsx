@@ -23,7 +23,7 @@ export function PushSettings({userId}: {userId: string}) {
       const reg = await navigator.serviceWorker.getRegistration('/');
       const sub = await reg?.pushManager.getSubscription();
       if (!sub) { setState('off'); return; }
-      const r = await supabase!.rpc('push_status', {p_device: device()});
+      const r = await supabase!.rpc('catering_push_status', {p_device: device()});
       setState(!r.error && r.data === true ? 'on' : 'off');
     })().catch(() => setState('off'));
   }, [userId]);
@@ -37,7 +37,7 @@ export function PushSettings({userId}: {userId: string}) {
       await navigator.serviceWorker.register('/sw.js', {scope: '/', updateViaCache: 'none'});
       const reg = await navigator.serviceWorker.ready;
       const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({userVisibleOnly: true, applicationServerKey: keyBytes(publicKey!)}));
-      const r = await supabase!.rpc('push_register', {p_device: device(), p_subscription: sub.toJSON()});
+      const r = await supabase!.rpc('catering_push_register', {p_device: device(), p_subscription: sub.toJSON()});
       if (r.error) throw Error('Телефонът не е регистриран. Опитайте отново.');
       setState('on'); setMessage('Известията са включени.');
     } catch (e) { setMessage((e as Error).message); }
@@ -48,14 +48,14 @@ export function PushSettings({userId}: {userId: string}) {
     try {
       const reg = await navigator.serviceWorker.getRegistration('/');
       await (await reg?.pushManager.getSubscription())?.unsubscribe();
-      await supabase!.rpc('push_disable', {p_device: device()});
+      await supabase!.rpc('catering_push_disable', {p_device: device()});
       setState('off');
     } catch { setMessage('Неуспешно изключване. Опитайте отново.'); }
     setBusy(false);
   }
   async function test() {
     setBusy(true);
-    const r = await supabase!.rpc('push_test', {p_device: device()});
+    const r = await supabase!.rpc('catering_push_test', {p_device: device()});
     setMessage(r.error ? 'Тестът не е изпратен.' : 'Изпратено. Известието идва до 5 минути.');
     setBusy(false);
   }

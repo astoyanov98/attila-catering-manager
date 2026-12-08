@@ -20,8 +20,8 @@ export function useData(enabled: boolean) {
     setError('');
     const [c, e, r] = await Promise.all([
       supabase.from('caterings').select('*').order('event_date'),
-      supabase.from('expenses').select('*').order('spent_on', {ascending: false}),
-      supabase.from('requests').select('*').order('created_at', {ascending: false}).limit(300),
+      supabase.from('catering_expenses').select('*').order('spent_on', {ascending: false}),
+      supabase.from('catering_requests').select('*').order('created_at', {ascending: false}).limit(300),
     ]);
     // Requests are optional: the table exists only after requests.sql.
     if (!r.error) setRequests(r.data as Request[]);
@@ -55,7 +55,7 @@ export function useData(enabled: boolean) {
   }
   /** Links the new catering to the request and emails the client (if an email is known). */
   async function confirmRequest(requestId: string, cateringId: string): Promise<string> {
-    const u = await supabase!.from('requests').update({status: 'confirmed', catering_id: cateringId}).eq('id', requestId);
+    const u = await supabase!.from('catering_requests').update({status: 'confirmed', catering_id: cateringId}).eq('id', requestId);
     if (u.error) throw Error('Заявката не е отбелязана като потвърдена.');
     const req = requests.find((x) => x.id === requestId);
     let note = 'Кетърингът е добавен в календара.';
@@ -67,7 +67,7 @@ export function useData(enabled: boolean) {
     return note;
   }
   async function setRequestStatus(id: string, status: Request['status']) {
-    const r = await supabase!.from('requests').update({status}).eq('id', id);
+    const r = await supabase!.from('catering_requests').update({status}).eq('id', id);
     if (r.error) throw Error('Заявката не е променена.');
     await reload();
   }
@@ -77,12 +77,12 @@ export function useData(enabled: boolean) {
     await reload();
   }
   async function saveExpense(id: string | null, row: Omit<Expense, 'id'>) {
-    const r = id ? await supabase!.from('expenses').update(row).eq('id', id) : await supabase!.from('expenses').insert(row);
+    const r = id ? await supabase!.from('catering_expenses').update(row).eq('id', id) : await supabase!.from('catering_expenses').insert(row);
     if (r.error) throw Error('Разходът не е записан. ' + r.error.message);
     await reload();
   }
   async function deleteExpense(id: string) {
-    const r = await supabase!.from('expenses').delete().eq('id', id);
+    const r = await supabase!.from('catering_expenses').delete().eq('id', id);
     if (r.error) throw Error('Разходът не е изтрит.');
     await reload();
   }
