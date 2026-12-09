@@ -14,7 +14,10 @@ export function message(row: Row) {
     return {title: 'Нова заявка — ' + (row.client_name ?? ''), body: parts.join(' · ') + '\nОтворете „Заявки“, за да я потвърдите.'};
   }
   const parts = [bgDate(row.event_date ?? ''), row.event_time ? row.event_time.slice(0, 5) : '', row.guests ? row.guests + ' гости' : ''].filter(Boolean);
-  return {title: 'Кетъринг след 3 дни — ' + (row.client_name ?? ''), body: parts.join(' · ') + (row.address ? '\n' + row.address : '')};
+  const today = new Date().toLocaleDateString('en-CA', {timeZone: 'Europe/Sofia'});
+  const days = Math.round((Date.parse(row.event_date ?? today) - Date.parse(today)) / 86400000);
+  const when = days <= 0 ? 'днес' : days === 1 ? 'утре' : 'след ' + days + ' дни';
+  return {title: 'Кетъринг ' + when + ' — ' + (row.client_name ?? ''), body: parts.join(' · ') + (row.address ? '\n' + row.address : '')};
 }
 
 function allowed(endpoint: string) {

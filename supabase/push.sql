@@ -1,4 +1,4 @@
--- Известия на телефона: напомняне 3 дни преди кетъринг, в 09:00 ч. българско време.
+-- Известия на телефона: напомняне 2 дни преди кетъринг, в 09:00 ч. българско време.
 -- Изпълнете веднъж в SQL Editor СЛЕД schema.sql.
 
 create table if not exists public.catering_push_subscriptions (
@@ -77,17 +77,17 @@ create or replace function public.catering_push_enqueue() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare v_today date := (now() at time zone 'Europe/Sofia')::date; v_count integer;
 begin
-  -- Reminders are due at 09:00 Sofia time, 3 calendar days before the catering.
-  -- A catering added later (2 or fewer days before) still gets one reminder right away.
+  -- Reminders are due at 09:00 Sofia time, 2 calendar days before the catering.
+  -- A catering added later (1 day or less before) still gets one reminder right away.
   insert into public.catering_push_deliveries(subscription_id, catering_id, kind, event_date, send_after)
   select s.id, c.id, 'reminder', c.event_date,
-         greatest(((c.event_date - 3) + time '09:00') at time zone 'Europe/Sofia', c.created_at)
+         greatest(((c.event_date - 2) + time '09:00') at time zone 'Europe/Sofia', c.created_at)
   from public.caterings c
   join public.catering_push_subscriptions s on s.enabled
   join public.catering_admins a on a.user_id = s.user_id
   where c.status = 'planned'
-    and c.event_date between v_today and v_today + 3
-    and now() >= ((c.event_date - 3) + time '09:00') at time zone 'Europe/Sofia'
+    and c.event_date between v_today and v_today + 2
+    and now() >= ((c.event_date - 2) + time '09:00') at time zone 'Europe/Sofia'
   on conflict do nothing;
   get diagnostics v_count = row_count;
   -- Keep 60 days of history.

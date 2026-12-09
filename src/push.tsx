@@ -65,7 +65,7 @@ export function PushSettings({userId}: {userId: string}) {
   if (standaloneIos()) return <p className="muted">На iPhone първо добавете приложението към началния екран и го отворете от иконата.</p>;
   if (!supported()) return <p className="muted">Този браузър не поддържа известия.</p>;
   return <div className="push">
-    <p>{state === 'checking' ? 'Проверка…' : state === 'on' ? 'Включени на този телефон. Ще получите напомняне 3 дни преди всеки кетъринг.' : 'Изключени на този телефон.'}</p>
+    <p>{state === 'checking' ? 'Проверка…' : state === 'on' ? 'Включени на този телефон. Ще получите напомняне 2 дни преди всеки кетъринг.' : 'Изключени на този телефон.'}</p>
     <div className="actions left">
       {state === 'off' && <button className="primary" disabled={busy} onClick={() => void enable()}>Включи известията</button>}
       {state === 'on' && <><button className="outline" disabled={busy} onClick={() => void test()}>Тестово известие</button><button className="link" disabled={busy} onClick={() => void disable()}>Изключи</button></>}

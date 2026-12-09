@@ -377,6 +377,6 @@ export function SettingsPage({userId, data}: {userId: string; data: Data}) {
       <p className="muted">iPhone: отворете сайта в Safari → бутон „Сподели“ → „Добави към началния екран“. След това отворете приложението от иконата и включете известията.</p>
       <p className="muted">Android: в Chrome менюто → „Инсталиране на приложението“.</p>
     </section>
-    <p className="muted small">Напомнянето идва 3 дни преди кетъринга в 09:00 ч.</p>
+    <p className="muted small">Напомнянето идва 2 дни преди кетъринга в 09:00 ч.</p>
   </>;
 }
