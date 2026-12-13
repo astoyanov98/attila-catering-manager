@@ -2,7 +2,7 @@ import {useEffect, useRef, useState, type ReactNode} from 'react';
 import type {Data} from './data';
 import type {Page} from './App';
 import {
-  bgDate, cateringCosts, paymentFromText, shortCategory, piecePrice, cateringFromForm, channelLabels, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
+  bgDate, cateringCosts, confirmationMailto, paymentFromText, shortCategory, piecePrice, cateringFromForm, channelLabels, eur, itemsTotal, paymentLabels, timeRange, longDate, monthGrid, monthNames, monthTotals, outstanding, presentation, received, upcoming, yearTotals,
   type Catering, type Expense, type Request,
 } from './model';
 import {PushSettings} from './push';
@@ -92,6 +92,7 @@ export function RequestsPage({data, confirmRequest}: Props) {
 export function CalendarPage({data, today, openCatering}: Props) {
   const [ym, setYm] = useState(() => today.slice(0, 7));
   const [selected, setSelected] = useState(today);
+  const [dayOpen, setDayOpen] = useState<string | null>(null);
   const [y, m] = ym.split('-').map(Number);
   const shift = (d: number) => { const date = new Date(Date.UTC(y, m - 1 + d, 1)); setYm(date.toISOString().slice(0, 7)); };
   const byDay = (iso: string) => data.caterings.filter((c) => c.event_date === iso).sort((a, b) => (a.event_time ?? '').localeCompare(b.event_time ?? ''));
@@ -103,7 +104,7 @@ export function CalendarPage({data, today, openCatering}: Props) {
       <div className="weekdays">{['Пон', 'Вт', 'Ср', 'Чет', 'Пет', 'Съб', 'Нед'].map((d) => <span key={d}>{d}</span>)}</div>
       <div className="grid">{monthGrid(y, m - 1).map((iso, i) => {
         const items = iso ? byDay(iso) : [];
-        return <div key={i} className={'cell' + (!iso ? ' empty' : '') + (iso === today ? ' today' : '') + (iso === selected ? ' chosen' : '')} onClick={() => iso && setSelected(iso)} onDoubleClick={() => iso && openCatering(null, iso)}>
+        return <div key={i} className={'cell' + (!iso ? ' empty' : '') + (iso === today ? ' today' : '') + (iso === selected ? ' chosen' : '')} onClick={() => { if (!iso) return; setSelected(iso); if (items.length > 1) setDayOpen(iso); else if (items.length === 1) openCatering(items[0]); }} onDoubleClick={() => iso && !items.length && openCatering(null, iso)}>
           {iso && <span className="daynum">{Number(iso.slice(8))}</span>}
           {items.slice(0, 2).map((c) => <button key={c.id} className={'chip ' + presentation(c, today).tone} title={(c.event_time ? timeRange(c) + ' · ' : '') + c.client_name} onClick={(e) => { e.stopPropagation(); openCatering(c); }}>{c.status === 'planned' && c.total_price > 0 && outstanding(c) === 0 ? '✓ ' : ''}{c.client_name}</button>)}
           {items.length > 2 && <small className="more">+{items.length - 2} още</small>}
@@ -119,8 +120,22 @@ export function CalendarPage({data, today, openCatering}: Props) {
       {day.length ? day.map((c) => <CateringRow key={c.id} c={c} today={today} open={() => openCatering(c)}/>) : <Empty>Няма кетъринги за тази дата.</Empty>}
     </section>
   </div>
-
+    {dayOpen && <DayDialog date={dayOpen} list={byDay(dayOpen)} today={today} open={openCatering} add={() => { const d = dayOpen; setDayOpen(null); openCatering(null, d); }} close={() => setDayOpen(null)}/>}
   </div>;
+}
+
+/** All caterings on one date; tapping one opens it. */
+function DayDialog({date, list, today, open, add, close}: {date: string; list: Catering[]; today: string; open: (c: Catering) => void; add: () => void; close: () => void}) {
+  useEffect(() => { if (!list.length) close(); }, [list.length]);
+  return <Dialog title={longDate(date)} close={close}>
+    <p className="muted small">{list.length} кетъринга · общо {eur(list.filter((c) => c.status !== 'cancelled').reduce((s, c) => s + c.total_price, 0))}</p>
+    <div className="day-list">{list.map((c) => { const state = presentation(c, today); return <button key={c.id} className={'day-item ' + state.tone} onClick={() => open(c)}>
+      <span className="day-time">{c.event_time ? <>{c.event_time.slice(0, 5)}{c.event_time_to && <small>{c.event_time_to.slice(0, 5)}</small>}</> : <small>без час</small>}</span>
+      <span className="row-main"><strong>{c.client_name}</strong><small>{clientLine(c) || (c.channel !== 'direct' ? channelLabels[c.channel] : 'Без адрес')}</small></span>
+      <span className="row-side"><strong>{eur(c.total_price)}</strong><span className={'pill-state ' + state.tone}>{state.label}</span></span>
+    </button>; })}</div>
+    <div className="actions"><button className="outline" onClick={add}><Icon name="plus" size={16}/> Добави за тази дата</button></div>
+  </Dialog>;
 }
 
 export function CateringsPage({data, today, openCatering}: Props) {
@@ -225,7 +240,11 @@ export function CateringDialog({data, catering, date, request, today, close}: {d
     setError(''); setBusy(true);
     try {
       const id = await data.saveCatering(c?.id ?? null, cateringFromForm(next, items));
-      if (rq) alert(await data.confirmRequest(rq.id, id));
+      if (rq) {
+        const r = await data.confirmRequest(rq.id, id);
+        if (r.sent || !rq.email) alert(r.note);
+        else if (confirm(r.note + '\n\nДа отворя ли готов имейл до ' + rq.email + ', за да го изпратите от вашата поща?')) location.href = confirmationMailto(rq.email, rq.client_name, cateringFromForm(next, items));
+      }
       close();
     }
     catch (err) { setError((err as Error).message); setBusy(false); }

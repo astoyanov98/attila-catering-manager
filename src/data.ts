@@ -60,17 +60,25 @@ export function useData(enabled: boolean) {
     return (r.data as {id: string}).id;
   }
   /** Links the new catering to the request and emails the client (if an email is known). */
-  async function confirmRequest(requestId: string, cateringId: string): Promise<string> {
+  async function confirmRequest(requestId: string, cateringId: string): Promise<{sent: boolean; note: string}> {
     const u = await supabase!.from('catering_requests').update({status: 'confirmed', catering_id: cateringId}).eq('id', requestId);
     if (u.error) throw Error('Заявката не е отбелязана като потвърдена.');
     const req = requests.find((x) => x.id === requestId);
-    let note = 'Кетърингът е добавен в календара.';
+    let sent = false, note = 'Кетърингът е добавен в календара.';
     if (req?.email) {
       const f = await supabase!.functions.invoke('confirm-request', {body: {requestId}});
-      note = !f.error && (f.data as {sent?: boolean})?.sent ? 'Изпратен е имейл с потвърждение до ' + req.email + '.' : 'Имейлът до клиента не е изпратен. Пишете му ръчно.';
+      let body = (f.data ?? null) as {sent?: boolean; already?: boolean; reason?: string; error?: string; detail?: string} | null;
+      // On an HTTP error the reply body is on the error's response.
+      if (f.error) body = await (f.error as {context?: Response}).context?.json?.().catch(() => null) ?? null;
+      sent = !!body?.sent || !!body?.already;
+      const why = body?.reason === 'EMAIL_NOT_CONFIGURED' ? 'изпращането на имейли още не е настроено (липсва Resend ключ или адрес на подател)'
+        : body?.error === 'EMAIL_FAILED' ? 'пощенската услуга отказа писмото' + (body.detail ? ' („' + body.detail + '“)' : '')
+        : body?.error === 'FORBIDDEN' ? 'няма администраторски достъп'
+        : f.error ? 'функцията за имейли не отговори' : '';
+      note = sent ? 'Изпратен е имейл с потвърждение до ' + req.email + '.' : 'Кетърингът е записан, но имейлът до клиента не е изпратен' + (why ? ': ' + why : '') + '.';
     }
     await reload();
-    return note;
+    return {sent, note};
   }
   async function setRequestStatus(id: string, status: Request['status']) {
     const r = await supabase!.from('catering_requests').update({status}).eq('id', id);

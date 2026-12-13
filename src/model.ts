@@ -242,3 +242,18 @@ export function cateringFromForm(f: Record<string, string>, rawItems: RawItem[] 
     status: (['planned', 'done', 'cancelled'].includes(f.status) ? f.status : 'planned') as Status,
   };
 }
+
+/** Ready-to-send confirmation (same wording as the automatic email), for when it could not be sent automatically. */
+export function confirmationMailto(email: string, name: string | null | undefined, c: Pick<Catering, 'event_date' | 'event_time' | 'event_time_to' | 'address' | 'guests' | 'total_price'>): string {
+  const time = c.event_time ? ' от ' + c.event_time.slice(0, 5) + (c.event_time_to ? ' до ' + c.event_time_to.slice(0, 5) : '') + ' ч.' : '';
+  const lines = [
+    'Здравейте' + (name && !name.includes('@') ? ', ' + name : '') + ',', '',
+    'Потвърждаваме вашата заявка за кетъринг:',
+    '• Дата: ' + bgDate(c.event_date) + time,
+    ...(c.guests ? ['• Гости: ' + c.guests] : []),
+    ...(c.address ? ['• Адрес: ' + c.address] : []),
+    ...(c.total_price > 0 ? ['• Цена: ' + c.total_price.toFixed(2).replace('.', ',') + ' €'] : []),
+    '', 'Поздрави,', 'Attila Catering',
+  ];
+  return 'mailto:' + encodeURIComponent(email) + '?subject=' + encodeURIComponent('Потвърждение на кетъринг — ' + bgDate(c.event_date)) + '&body=' + encodeURIComponent(lines.join('\r\n'));
+}

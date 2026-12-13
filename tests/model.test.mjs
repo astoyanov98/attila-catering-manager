@@ -67,3 +67,9 @@ test('prepayment counts as received in the month it was paid',()=>{
   assert.equal(M.monthTotals([c],[],'2027-03').received,0);
   assert.equal(M.monthTotals([c],[],'2027-03').revenue,2000);
 });
+
+test('manual confirmation email carries the catering details',()=>{
+  const u=decodeURIComponent(M.confirmationMailto('a@b.bg','Никол',{...base,event_time_to:'20:00:00',address:'Ливингрум',total_price:412.5}));
+  assert.ok(u.startsWith('mailto:a@b.bg?subject=Потвърждение на кетъринг — 10.03.2027'));
+  for(const part of ['Здравейте, Никол,','Дата: 10.03.2027 от 18:00 до 20:00 ч.','Гости: 80','Адрес: Ливингрум','Цена: 412,50 €']) assert.ok(u.includes(part),part);
+});

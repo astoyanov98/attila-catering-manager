@@ -59,7 +59,7 @@ Deno.serve(async (request) => {
       }),
       signal: AbortSignal.timeout(15000),
     });
-    if (!res.ok) return reply({error: 'EMAIL_FAILED'}, 502);
+    if (!res.ok) return reply({error: 'EMAIL_FAILED', detail: String((await res.json().catch(() => null))?.message ?? res.status).slice(0, 200)}, 502);
     await user.from('catering_requests').update({confirmation_sent_at: new Date().toISOString()}).eq('id', req.id);
     return reply({sent: true});
   } catch {

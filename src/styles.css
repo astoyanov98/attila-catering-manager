@@ -423,3 +423,14 @@ input:focus, select:focus, textarea:focus { outline: none; background: var(--hov
 .actions.split { justify-content: space-between; }
 .quiet-danger { padding-left: 4px; }
 .fold > .item-list { padding-bottom: 6px; }
+
+/* Day list: all caterings on one date */
+.day-list { display: grid; gap: 8px; margin: 12px 0 14px; }
+.day-item { display: flex; align-items: center; gap: 14px; width: 100%; text-align: left; padding: 13px 14px; border-radius: 14px; background: var(--cream); box-shadow: inset 3px 0 0 var(--tone, var(--blue)); }
+.day-item:hover { background: var(--hover); }
+.day-item.blue { --tone: var(--blue); } .day-item.red { --tone: var(--red); } .day-item.orange { --tone: var(--orange); } .day-item.green { --tone: var(--green); } .day-item.gray { --tone: var(--gray); }
+.day-time { flex: 0 0 46px; display: grid; font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
+.day-time small { font-weight: 500; font-size: 12px; color: var(--muted); }
+.actions .outline { display: inline-flex; align-items: center; gap: 6px; }
+/* On a phone the chips are thin bars: let the tap go to the whole day. */
+@media (max-width: 820px) { .chip { pointer-events: none; } .more { color: var(--brand); font-weight: 600; } }
