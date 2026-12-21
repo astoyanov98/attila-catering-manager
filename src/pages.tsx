@@ -66,7 +66,7 @@ function RequestRow({r, confirm, decline, promote}: {r: Request; confirm: () => 
       {items.length > 0 ? <>
         <ItemList items={items} total={r.total_price}/>
         <p className="muted small">{[r.order_code, r.address, r.payment_method, r.notes && 'Бележки: ' + r.notes].filter(Boolean).join(' · ')}</p>
-        <details className="raw-mail"><summary>Цялото писмо</summary>{r.subject && <strong>{r.subject}</strong>}<p className="pre">{r.message}</p></details>
+        <details className="raw-mail"><summary>{r.source === 'site' ? 'Цялата поръчка' : 'Цялото писмо'}</summary>{r.subject && <strong>{r.subject}</strong>}<p className="pre">{r.message}</p></details>
       </> : <>
         {r.subject && <strong>{r.subject}</strong>}
         {r.message && <p className="pre">{r.message}</p>}
