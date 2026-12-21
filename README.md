@@ -16,7 +16,7 @@
 
 ## Как е настроено
 
-- **База:** Supabase проектът на Cleaning Ideas (`pxvkhgmqhiuvqzalraog`). Всички обекти на кетъринга са с представка `catering_` и не пипат Cleaning Ideas. Схемата е в `supabase/schema.sql`, `push.sql`, `requests.sql`, `vault.sql`, `products.sql` (ценоразпис), `orders.sql` (поръчки от количката на сайта).
+- **База:** Supabase проектът на Cleaning Ideas (`pxvkhgmqhiuvqzalraog`). Всички обекти на кетъринга са с представка `catering_` и не пипат Cleaning Ideas. Схемата е в `supabase/schema.sql`, `push.sql`, `requests.sql`, `vault.sql`, `products.sql` (ценоразпис), `orders.sql` (поръчки от количката на сайта), `site-duplicates.sql` (имейлът от Web3Forms не влиза втори път като заявка).
 - **Админ:** a.stoyanov98@abv.bg (таблица `catering_admins`), същият вход като в Cleaning Ideas.
 - **Тайни ключове:** в Supabase Vault (`catering_*`), не в Git и не във Vercel.
 - **Функции:** `catering-reminders` (пуска се на 5 мин. от pg_cron), `inbound-email`, `confirm-request`.
